@@ -13,6 +13,19 @@ export const SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"
 export const SKYBRIDGE = "text/html+skybridge";
 export const MCP_APP = "text/html;profile=mcp-app";
 
+/**
+ * Whether the client is ChatGPT (its user agent is openai-mcp/...). ChatGPT is given only its own card
+ * (openai/outputTemplate, text/html+skybridge): offered ui.resourceUri as well, it opens the MCP Apps card and waits
+ * for the ui/initialize handshake, which the card skips under window.openai, and the card times out.
+ */
+export const isChatGPT = (userAgent) => /openai|chatgpt/i.test(String(userAgent ?? ""));
+/** A tool's _meta for this client: without the MCP Apps card address for ChatGPT. */
+const metaFor = (meta, ctx) => {
+  if (!meta || !isChatGPT(ctx?.userAgent)) return meta;
+  const { ui, ...rest } = meta;
+  return rest;
+};
+
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** A short stable hash (FNV-1a) of the card, so a new catalog is a new resource address hosts read again. */
@@ -124,7 +137,7 @@ export function createServer(bundle, opts = {}) {
       case "ping":
         return ok(id, {});
       case "tools/list":
-        return ok(id, { tools });
+        return ok(id, { tools: tools.map((t) => ({ ...t, _meta: metaFor(t._meta, ctx) })) });
       case "resources/list":
         return ok(id, {
           resources: [
@@ -158,7 +171,7 @@ export function createServer(bundle, opts = {}) {
         if (!r) return err(id, -32602, `Unknown tool: ${name}`);
         const t = tools.find((x) => x.name === name);
         log({ event: "tool", tool: name, game: r.structuredContent?.game ?? null, ok: !r.isError, ms: Date.now() - t0, client: ctx.userAgent ?? "" });
-        return ok(id, { ...r, isError: Boolean(r.isError), _meta: t._meta });
+        return ok(id, { ...r, isError: Boolean(r.isError), _meta: metaFor(t._meta, ctx) });
       }
       default:
         return err(id, -32601, `Method not found: ${method}`);

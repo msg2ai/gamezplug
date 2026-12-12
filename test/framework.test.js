@@ -105,6 +105,20 @@ test("the MCP server answers initialize, lists, reads and calls", async () => {
   assert.deepEqual(tools.body.result.tools.map((t) => t.name), ["play_game", "how_to_play"]);
 });
 
+test("ChatGPT gets its own card only; MCP Apps hosts get both addresses", async () => {
+  const s = createServer(bundle(root), { kind: "directory" });
+  const chatgpt = { userAgent: "openai-mcp/1.0.0" };
+  const gpt = await s.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" }, chatgpt);
+  for (const t of gpt.body.result.tools) {
+    assert.equal(t._meta.ui, undefined, t.name);
+    assert.match(t._meta["openai/outputTemplate"], /^ui:\/\/games\/.+\.html$/);
+  }
+  const call = await s.handle({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "browse_games", arguments: {} } }, chatgpt);
+  assert.equal(call.body.result._meta.ui, undefined);
+  const other = await s.handle({ jsonrpc: "2.0", id: 3, method: "tools/list" }, { userAgent: "Claude-User" });
+  for (const t of other.body.result.tools) assert.match(t._meta.ui.resourceUri, /\.app\.html$/);
+});
+
 test("the card keeps contributed text as text", () => {
   const b = bundle(root);
   const evil = { ...b.games[0], name: "</script><script>alert(1)</script>", summary: "<img src=x onerror=alert(1)>" };
