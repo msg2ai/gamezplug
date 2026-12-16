@@ -330,17 +330,83 @@ test("sounds are numbered, capped, known to the runtime and nothing else", async
   vm.runInContext(fs.readFileSync(resolve(root, "framework/runtime.js"), "utf8"), box);
   const { GamesKit: kit, GamesRuntime: rt } = box;
   assert.deepEqual([...kit.sounds].sort(), [...rt.sounds].sort());
-  assert.equal(kit.version, 2.1);
-  assert.equal(rt.version, 2.1);
+  assert.equal(kit.version, 2.2);
+  assert.equal(rt.version, 2.2);
   const s = {};
   kit.sfx(s, "no-such-sound");
   assert.equal(s.effects, undefined);
-  for (let i = 0; i < 9; i++) kit.sfx(s, "coin", { pitch: 99 });
-  assert.equal(s.effects.sounds.length, 4);
+  for (let i = 0; i < 30; i++) kit.sfx(s, "coin", { pitch: 99 });
+  assert.equal(s.effects.sounds.length, 12);
   const seq = [...s.effects.sounds].map((x) => x[0]);
   assert.deepEqual(seq, [...seq].sort((a, b) => a - b));
-  assert.equal(new Set(seq).size, 4);
+  assert.equal(new Set(seq).size, 12);
   assert.equal(s.effects.sounds[0][2], 2);
+});
+
+test("glows, gradients and rings: built by the kit, painted as a still picture, accepted by the checks", async () => {
+  const vm = await import("node:vm");
+  const fs = await import("node:fs");
+  const box = vm.createContext({});
+  vm.runInContext(kitJs, box);
+  vm.runInContext(fs.readFileSync(resolve(root, "framework/runtime.js"), "utf8"), box);
+  const { GamesKit: kit, GamesRuntime: rt } = box;
+  assert.deepEqual([...kit.shape.glow(5, 6, 7, "#ff0000")], ["glow", 5, 6, 7, "#ff0000"]);
+  assert.deepEqual([...kit.shape.glow(5, 6, 7, "#00000000", "#000000aa")], ["glow", 5, 6, 7, "#00000000", "#000000aa"]);
+  assert.deepEqual([...kit.shape.grad(0, 0, 10, 20, "#000", "a1")], ["grad", 0, 0, 10, 20, "#000", "a1", "down", 0]);
+  assert.deepEqual([...kit.shape.ring(1, 2, 3, "fg", 2)], ["ring", 1, 2, 3, "fg", 2]);
+  const svg = rt.svg([kit.shape.grad(0, 0, 10, 20, "#000", "a1", "right"), kit.shape.glow(5, 6, 7, "#ff0000"), kit.shape.glow(5, 6, 7, "#00000000", "#000000aa"), kit.shape.ring(1, 2, 3, "fg", 2), ["glow", 0, 0, 5, "url(x)"], ["grad", 0, 0, 5, 5, "<b>", "#fff"]]);
+  assert.match(svg, /var\(--a1\)/);
+  assert.match(svg, /stroke:var\(--fg\);stroke-width:2/);
+  assert.equal((svg.match(/<circle/g) || []).length, 5 + 5 + 1);
+  assert.doesNotMatch(svg, /url\(|<b>|gradient/i);
+  // New effects fade like the others, and a game that draws the new shapes passes the minute of play.
+  const s = {};
+  kit.fx.ring(s, 10, 10, { colour: "#ffffff", radius: 9999 });
+  kit.fx.glow(s, 10, 10, { colour: "#ffcc00" });
+  kit.fx.burst(s, 10, 10, { colour: "#ff0000", count: 3, glow: true, kind: "spark" });
+  kit.fx.step(s);
+  const list = kit.fx.draw(s, []);
+  assert.deepEqual(list.map((c) => c[0]).sort(), ["glow", "glow", "glow", "glow", "line", "line", "line", "ring"]);
+  assert.ok(list.find((c) => c[0] === "ring")[3] <= 400);
+  assert.ok(list.flat().every((v) => typeof v !== "number" || Number.isFinite(v)));
+  const game = `function game(ctx) { var k = ctx.kit; return { width: 100, height: 100, start: function () { return { score: 0, over: false }; }, step: function (s) { k.fx.step(s); k.fx.ring(s, 50, 50); return s; }, draw: function (s) { return k.fx.draw(s, [k.shape.grad(0, 0, 100, 100, "#001", "#113"), k.shape.glow(50, 50, 30, "#ffcc0088"), k.shape.ring(50, 50, 20, "a1", 2)]); } }; }`;
+  assert.deepEqual(playProblems(game, kitJs).problems, []);
+  assert.match(playProblems(game.replace('k.shape.ring(50, 50, 20, "a1", 2)', '["blob", 1, 2, 3, 4, 5]'), kitJs).problems[0], /not one of rect/);
+});
+
+test("a song is compiled once and played by the game's own steps, the same on every replay", async () => {
+  const { loadGame } = await import("../framework/check.js");
+  const { kit } = loadGame("function game() {}", kitJs);
+  const song = kit.song({ bpm: 150, tracks: [{ wave: "square", volume: 0.2, notes: "A4 - . C5 | E5 . nonsense ." }, { wave: "drums", notes: "k h" }, { wave: "sine", notes: "" }] });
+  assert.equal(song.tracks.length, 2);
+  assert.equal(song.pace, 6);
+  assert.equal(song.id, kit.song({ bpm: 150, tracks: [{ wave: "square", volume: 0.2, notes: "A4 - . C5 | E5 . nonsense ." }, { wave: "drums", notes: "k h" }] }).id);
+  assert.notEqual(song.id, kit.song({ bpm: 151, tracks: [{ wave: "square", volume: 0.2, notes: "A4 - . C5 | E5 . nonsense ." }, { wave: "drums", notes: "k h" }] }).id);
+  const play = (steps, o) => {
+    const s = {};
+    const heard = [];
+    let last = 0;
+    for (let i = 0; i < steps; i++) {
+      kit.music(s, song, o);
+      for (const x of s.effects.sounds) if (x[0] > last) heard.push([i, ...x.slice(1)]), (last = x[0]);
+    }
+    return heard;
+  };
+  const heard = play(48);
+  // A4 held for two sixteenths at step 0, with the kick; the hat alone at step 6; C5 at step 18; the loop again at 48.
+  assert.deepEqual([...heard[0]], [0, "tone", "square", 440, 440, 0.184, 0.2]);
+  assert.deepEqual(heard.filter((h) => h[2] === "square").map((h) => [h[0], h[3]]), [[0, 440], [18, 523.25], [24, 659.26]]);
+  assert.equal(heard.filter((h) => h[2] !== "square").length, 8);
+  assert.equal(JSON.stringify(play(48)), JSON.stringify(heard));
+  assert.ok(play(48, { tempo: 2 }).length > heard.length * 1.8);
+  assert.equal(play(48, { volume: 0 }).length, 0);
+  // A note of the game's own, cleaned; no song is silence.
+  const s = {};
+  kit.tone(s, 99999, { wave: "banjo", seconds: 60, volume: 7 });
+  assert.deepEqual([...s.effects.sounds[0]].slice(1), ["tone", "square", 12000, 12000, 2, 1]);
+  kit.music(s, song);
+  kit.music(s, null);
+  assert.equal(s.effects.music, null);
 });
 
 test("the arcade template, with effects and sounds, passes", async () => {

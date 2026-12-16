@@ -88,6 +88,18 @@
     text: function (x, y, text, colour, size, align) {
       return ["text", x, y, String(text), colour, size || 10, align || "center"];
     },
+    /** A soft light: `colour` at the centre fading to nothing at radius r (or to `edge`, for a vignette). */
+    glow: function (x, y, r, colour, edge) {
+      return edge ? ["glow", x, y, r, colour, edge] : ["glow", x, y, r, colour];
+    },
+    /** A box filled with a gradient from one colour to another: "down" (the default) or "right". */
+    grad: function (x, y, w, h, from, to, dir, radius) {
+      return ["grad", x, y, w, h, from, to, dir === "right" ? "right" : "down", radius || 0];
+    },
+    /** The outline of a circle: a shockwave, a halo, an orbit. */
+    ring: function (x, y, r, colour, width) {
+      return ["ring", x, y, r, colour, width || 1];
+    },
     /** A bar that fills from the left: a track and a fill, `t` from 0 to 1. */
     bar: function (x, y, w, h, t, colour, track) {
       return [
@@ -409,14 +421,16 @@
 
   // ---- Effects and sound: kept in the state, so a game stays pure ----
   //
-  // kit.fx.pop / burst / flash / shake add an effect to state.effects; kit.fx.step(s) ages them (call it once in
+  // kit.fx.pop / burst / ring / glow / flash / shake add an effect to state.effects; kit.fx.step(s) ages them (call it once in
   // every step); kit.fx.draw(s, shapes) adds them on top of a frame. A particle's path is worked out from where and
   // when it started, so nothing moves between steps but a counter. kit.sfx(s, "coin") asks the runtime for a sound:
   // the runtime plays each one once, made in the browser (no files), and only after the player has pressed Play.
 
   var FX_MAX = 48;
   var FX_BURST_MAX = 40;
-  var SOUNDS = ["blip", "coin", "hit", "power", "jump", "shoot", "boom", "win", "lose", "tick"];
+  var FX_SOUNDS_MAX = 12;
+  var SOUNDS = ["blip", "coin", "hit", "power", "jump", "shoot", "boom", "win", "lose", "tick", "laser", "zap", "pop", "thud", "chime", "sweep", "clear", "warp"];
+  var WAVES = ["square", "triangle", "sawtooth", "sine", "noise"];
 
   function fxOf(s) {
     if (!s.effects || typeof s.effects !== "object") s.effects = { t: 0, n: 0, items: [], shake: null, flash: null, sounds: [] };
@@ -485,8 +499,20 @@
         g: clamp(Number(o.gravity) || 0, -1, 1),
         spread: clamp(o.spread === undefined ? Math.PI * 2 : Number(o.spread) || 0, 0, Math.PI * 2),
         angle: Number(o.angle) || 0,
+        glow: Boolean(o.glow),
+        spark: o.kind === "spark",
         life: seconds(o.seconds, 0.6, 3),
       });
+    },
+    /** A ring that grows from x, y and fades: a shockwave. Options: colour, radius (where it ends), width, seconds. */
+    ring: function (s, x, y, o) {
+      o = o || {};
+      return addFx(s, { k: "ring", x: Number(x) || 0, y: Number(y) || 0, c: o.colour || "#ffffff", r: clamp(Number(o.radius) || 24, 2, 400), w: clamp(Number(o.width) || 2, 0.5, 12), life: seconds(o.seconds, 0.45, 3) });
+    },
+    /** A flare of light at x, y that swells and fades. Options: colour, radius, seconds. */
+    glow: function (s, x, y, o) {
+      o = o || {};
+      return addFx(s, { k: "glow", x: Number(x) || 0, y: Number(y) || 0, c: o.colour || "#ffffff", r: clamp(Number(o.radius) || 30, 2, 400), life: seconds(o.seconds, 0.35, 3) });
     },
     /** The whole board shakes, `strength` pixels at first (at most 12), for `seconds`. Off for reduced motion. */
     shake: function (s, strength, secs) {
@@ -518,8 +544,18 @@
             var px = it.x + Math.cos(a) * v * age;
             var py = it.y + Math.sin(a) * v * age + 0.5 * it.g * age * age;
             var r = it.size * (1 - t * 0.7);
-            out.push(["circle", px, py, r, fade(it.cols[i % it.cols.length], 1 - t * t)]);
+            var pc = it.cols[i % it.cols.length];
+            if (it.glow) out.push(["glow", px, py, r * 3.2, fade(pc, 0.55 * (1 - t * t))]);
+            if (it.spark) {
+              var back = Math.min(age, 4);
+              out.push(["line", px - Math.cos(a) * v * back, py - Math.sin(a) * v * back - it.g * age * back, px, py, fade(pc, 1 - t * t), Math.max(0.6, r * 0.8)]);
+            } else out.push(["circle", px, py, r, fade(pc, 1 - t * t)]);
           }
+        } else if (it.k === "ring") {
+          var grow = 1 - (1 - t) * (1 - t);
+          out.push(["ring", it.x, it.y, it.r * grow, fade(it.c, 1 - t), Math.max(0.4, it.w * (1 - t))]);
+        } else if (it.k === "glow") {
+          out.push(["glow", it.x, it.y, it.r * (0.55 + 0.45 * t), fade(it.c, 1 - t * t)]);
         }
       });
       if (e.flash) {
@@ -538,20 +574,120 @@
     },
   };
 
-  /** Asks the runtime to play a sound: one of kit.sounds. Options: pitch (0.5 to 2). At most 4 a step. */
+  function addSound(s, entry) {
+    var e = fxOf(s);
+    entry.unshift(++e.n);
+    e.sounds.push(entry);
+    if (e.sounds.length > FX_SOUNDS_MAX) e.sounds.splice(0, e.sounds.length - FX_SOUNDS_MAX);
+    return s;
+  }
+  /** Asks the runtime to play a sound: one of kit.sounds. Options: pitch (0.5 to 2). At most 12 sounds a step. */
   function sfx(s, name, o) {
     if (SOUNDS.indexOf(name) < 0) return s;
+    return addSound(s, [name, clamp(Number(o && o.pitch) || 1, 0.5, 2)]);
+  }
+  /**
+   * A note of your own: `freq` in Hz. Options: wave (square, triangle, sawtooth, sine or noise), to (the pitch it
+   * slides to), seconds (0.02 to 2) and volume (0 to 1).
+   */
+  function tone(s, freq, o) {
+    o = o || {};
+    var f = clamp(Number(freq) || 440, 20, 12000);
+    return addSound(s, ["tone", WAVES.indexOf(o.wave) < 0 ? "square" : o.wave, f, clamp(Number(o.to) || f, 20, 12000), clamp(Number(o.seconds) || 0.15, 0.02, 2), clamp(o.volume === undefined ? 0.3 : Number(o.volume) || 0, 0, 1)]);
+  }
+
+  // Music: a song is written as text, one token for every sixteenth note, and compiled once (kit.song). kit.music(s,
+  // song), called in every step, plays the notes that fall on that step: the tune is part of the game's own time, so it
+  // pauses, restarts and replays with the game, and the game stays a pure function.
+  var SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var DRUMS = { k: ["sine", 150, 45, 0.13, 1], s: ["noise", 2400, 700, 0.11, 0.8], h: ["noise", 9000, 6000, 0.035, 0.4], o: ["noise", 8000, 3000, 0.16, 0.4] };
+  function pitchOf(token) {
+    var m = /^([A-G])([#b]?)(\d)$/.exec(token);
+    if (!m) return 0;
+    var n = SEMI[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + (Number(m[3]) + 1) * 12;
+    return Math.round(440 * Math.pow(2, (n - 69) / 12) * 100) / 100;
+  }
+  /**
+   * A song, compiled: { bpm, tracks: [{ wave, volume, notes }] }. `notes` is tokens separated by spaces, a sixteenth
+   * each: a note (C4, F#3, Bb2), "-" to hold the note before, "." for a rest; "|" is ignored (use it between bars).
+   * A track with wave "drums" takes k (kick), s (snare), h (hat) and o (open hat). Each track loops on its own length.
+   */
+  function song(def) {
+    def = def || {};
+    var bpm = clamp(Number(def.bpm) || 120, 40, 240);
+    var beat = 15 / bpm; // a sixteenth, in seconds
+    var sig = "" + bpm;
+    var tracks = (Array.isArray(def.tracks) ? def.tracks : []).slice(0, 6).map(function (tr) {
+      tr = tr || {};
+      var drums = tr.wave === "drums";
+      var wave = WAVES.indexOf(tr.wave) < 0 ? "square" : tr.wave;
+      var vol = clamp(tr.volume === undefined ? 0.18 : Number(tr.volume) || 0, 0, 1);
+      var tokens = String(tr.notes || "").split(/\s+/).filter(function (t) {
+        return t && t !== "|";
+      }).slice(0, 512);
+      if (tokens.length) sig += "/" + (drums ? "drums" : wave) + vol + tokens.join(" ");
+      var at = [];
+      for (var i = 0; i < tokens.length; i++) {
+        var t = tokens[i];
+        if (drums) {
+          var d = DRUMS[t];
+          at.push(d ? [d[0], d[1], d[2], d[3], Math.round(d[4] * vol * 1000) / 1000] : null);
+          continue;
+        }
+        var f = pitchOf(t);
+        if (!f) {
+          at.push(null);
+          continue;
+        }
+        var held = 1;
+        while (tokens[i + held] === "-") held++;
+        at.push([wave, f, f, Math.round(beat * held * 0.92 * 1000) / 1000, vol]);
+      }
+      return at;
+    }).filter(function (at) {
+      return at.length;
+    });
+    var id = 0;
+    for (var i = 0; i < sig.length; i++) id = (id * 31 + sig.charCodeAt(i)) % 2147483647;
+    return { id: id, bpm: bpm, pace: 900 / bpm, tracks: tracks };
+  }
+  /**
+   * Plays a song from kit.song: call it once in every step. Options: volume (0 to 1) and tempo (0.5 to 2, to speed
+   * the tune up with the game). Another song starts from its beginning; no song (null) is silence.
+   */
+  function music(s, sg, o) {
     var e = fxOf(s);
-    e.sounds.push([++e.n, name, clamp(Number(o && o.pitch) || 1, 0.5, 2)]);
-    if (e.sounds.length > 4) e.sounds.splice(0, e.sounds.length - 4);
+    if (!sg || !sg.tracks || !sg.tracks.length) {
+      e.music = null;
+      return s;
+    }
+    o = o || {};
+    if (!e.music || e.music.id !== sg.id) e.music = { id: sg.id, p: 0, i: -1 };
+    var m = e.music;
+    var i = Math.floor(m.p + 1e-6);
+    if (i !== m.i) {
+      m.i = i;
+      var vol = clamp(o.volume === undefined ? 1 : Number(o.volume) || 0, 0, 1);
+      if (vol > 0)
+        sg.tracks.forEach(function (at) {
+          var n = at[i % at.length];
+          if (n) addSound(s, ["tone", n[0], n[1], n[2], n[3], Math.round(n[4] * vol * 1000) / 1000]);
+        });
+    }
+    m.p += clamp(Number(o.tempo) || 1, 0.5, 2) / sg.pace;
     return s;
   }
 
   var kit = {
-    version: 2.1,
+    version: 2.2,
     fx: fx,
     sfx: sfx,
     sounds: SOUNDS.slice(),
+    tone: tone,
+    song: song,
+    music: music,
+    colour: Object.freeze({ tint: tint, mix: mix, alpha: fade }),
+    hash: hash,
     d3: d3,
     clamp: clamp,
     lerp: lerp,

@@ -3,11 +3,11 @@
   "id": "cargo-drop",
   "name": "Cargo Drop",
   "summary": "A falling-crates puzzle: slide and turn each load into a ship's hold, and unload every row you fill from wall to wall.",
-  "description": "A crane lowers loads of crates into a ship's hold: pairs, rows of three, corners, squares and crosses. Slide each one and turn it so it lands snugly.\n\nA row filled from wall to wall is unloaded and the crates above settle. Unload several rows at once for a bigger score. Every eight rows the crane speeds up. The game ends when a load can no longer fit in the hold.",
+  "description": "A crane lowers loads of painted steel crates into a ship's hold: pairs, rows of three, corners, squares and crosses. Slide each one under the crane's lamp and turn it so it lands snugly.\n\nA row filled from wall to wall burns away in sparks and the crates above settle. Unload several rows at once for a bigger score. Every eight rows the crane speeds up, and the work tune with it. When the stack nears the top the lamp turns red. The game ends when a load can no longer fit in the hold.",
   "category": "puzzle",
   "tags": ["blocks", "falling", "puzzle", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.0.0",
+  "version": "2.0.0",
   "license": "MIT",
   "instructions": {
     "goal": "Fill rows of the hold from wall to wall to unload them. Keep going until a load no longer fits.",
@@ -20,7 +20,8 @@
     "tips": [
       "The outline on the floor shows where the load will land.",
       "Unloading four rows at once scores far more than four singles.",
-      "Keep one column open for the long loads."
+      "Keep one column open for the long loads.",
+      "Every load has its own stencil as well as its own colour."
     ]
   },
   "theme": "nightfall",

@@ -127,7 +127,7 @@ return game; })();
 function rngOf(seed) { var a = seed >>> 0; return function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 var rng = rngOf(7), keys = rngOf(11);
 var out = [];
-var KINDS = { rect: 6, circle: 5, poly: 8, line: 6, text: 6 };
+var KINDS = { rect: 6, circle: 5, poly: 8, line: 6, text: 6, glow: 5, grad: 7, ring: 5 };
 var report = { games: 1, overs: 0, best: 0, shapes: 0 };
 ["dark", "light"].forEach(function (mode) {
   var g = game({ mode: mode, kit: GamesKit });
@@ -146,7 +146,7 @@ var look = function (list, at) {
   report.shapes = Math.max(report.shapes, list.length);
   for (var i = 0; i < list.length; i++) {
     var c = list[i];
-    if (!Array.isArray(c) || !KINDS[c[0]]) return "draw(state): shape " + i + " is not one of rect, circle, poly, line, text (step " + at + ").";
+    if (!Array.isArray(c) || !KINDS[c[0]]) return "draw(state): shape " + i + " is not one of rect, circle, poly, line, text, glow, grad, ring (step " + at + ").";
     if (c.length < KINDS[c[0]]) return "draw(state): a " + c[0] + " needs at least " + KINDS[c[0]] + " values (step " + at + ").";
   }
   return "";

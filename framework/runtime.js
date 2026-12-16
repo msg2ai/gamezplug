@@ -2,8 +2,8 @@
 // three pure functions, start(rand), step(state, input, rand) and draw(state) (framework/README.md). The runtime owns
 // everything else: the frame loop (60 steps a second), the keyboard and the touch pad, the painting, and the reusable
 // components around the board: score, best score, level, lives, timer, progress bar, status line, pause, restart and
-// the way back to the directory, and the sound and screen shake a game asks for with kit.sfx and kit.fx. A game never
-// touches the page, a timer, the clock or the network.
+// the way back to the directory, and the sounds, the music and the screen shake a game asks for with kit.sfx,
+// kit.music and kit.fx. A game never touches the page, a timer, the clock or the network.
 //
 // Adapted from the BizPlug activities runtime (github.com/msg2ai/bizplug-plugins, activities/runtime.js, MIT), so a
 // BizPlug game runs here unchanged.
@@ -34,6 +34,15 @@
     c = String(c || "");
     if (TOKENS[c]) return "var(--" + c + ")";
     return HEX.test(c) ? c : "";
+  }
+  /** A colour at `k` times its own opacity, for the end of a glow: hex colours; anything else fades to clear. */
+  function faded(c, k) {
+    var m = /^#([0-9a-f]{3,8})$/i.exec(c);
+    if (!m || m[1].length === 5 || m[1].length === 7) return "rgba(0,0,0,0)";
+    var x = m[1];
+    if (x.length < 6) x = x.replace(/./g, "$&$&");
+    var a = (x.length === 8 ? parseInt(x.slice(6), 16) / 255 : 1) * k;
+    return "rgba(" + parseInt(x.slice(0, 2), 16) + "," + parseInt(x.slice(2, 4), 16) + "," + parseInt(x.slice(4, 6), 16) + "," + Math.round(a * 1000) / 1000 + ")";
   }
   /** A seeded random number generator (mulberry32): the game's only randomness, so a run can be replayed. */
   function seeded(seed) {
@@ -84,6 +93,27 @@
         out += '<polygon points="' + ps.join(" ") + '" style="fill:' + f + '"/>';
       } else if (c[0] === "line" && (f = colour(c[5]))) {
         out += '<line x1="' + num(c[1]) + '" y1="' + num(c[2]) + '" x2="' + num(c[3]) + '" y2="' + num(c[4]) + '" style="stroke:' + f + ";stroke-width:" + Math.max(0.5, num(c[6]) || 1) + ';stroke-linecap:round"/>';
+      } else if (c[0] === "ring" && (f = colour(c[4]))) {
+        out += '<circle cx="' + num(c[1]) + '" cy="' + num(c[2]) + '" r="' + Math.max(0, num(c[3])) + '" style="fill:none;stroke:' + f + ";stroke-width:" + Math.max(0.3, num(c[5]) || 1) + '"/>';
+      } else if (c[0] === "glow" && (f = colour(c[4]))) {
+        // A still picture has no gradients of its own: a glow is a few faint circles, one inside the other.
+        var gr = Math.max(0, num(c[3]));
+        var edge = colour(c[5]);
+        for (var gi = 0; gi < 5; gi++) {
+          if (edge) out += '<circle cx="' + num(c[1]) + '" cy="' + num(c[2]) + '" r="' + num(gr * (0.9 - gi * 0.16)) + '" style="fill:none;stroke:' + edge + ";stroke-width:" + num(gr * 0.2) + '" opacity="' + num(0.85 - gi * 0.2) + '"/>';
+          else out += '<circle cx="' + num(c[1]) + '" cy="' + num(c[2]) + '" r="' + num(gr * (1 - gi * 0.19)) + '" style="fill:' + f + '" opacity="0.2"/>';
+        }
+      } else if (c[0] === "grad" && (f = colour(c[5]))) {
+        var to = colour(c[6]) || f;
+        var gx = num(c[1]), gy = num(c[2]), gw = Math.max(0, num(c[3])), gh = Math.max(0, num(c[4]));
+        var across = c[7] === "right";
+        out += '<rect x="' + gx + '" y="' + gy + '" width="' + gw + '" height="' + gh + '"' + (c[8] ? ' rx="' + num(c[8]) + '"' : "") + ' style="fill:' + f + '"/>';
+        for (var bi = 1; bi <= 10; bi++) {
+          var b0 = (bi - 0.5) / 10.5;
+          out += across
+            ? '<rect x="' + num(gx + gw * b0) + '" y="' + gy + '" width="' + num(gw * (1 - b0)) + '" height="' + gh + '" style="fill:' + to + '" opacity="0.2"/>'
+            : '<rect x="' + gx + '" y="' + num(gy + gh * b0) + '" width="' + gw + '" height="' + num(gh * (1 - b0)) + '" style="fill:' + to + '" opacity="0.2"/>';
+        }
       } else if (c[0] === "text" && (f = colour(c[4]))) {
         var al = { left: "start", right: "end" }[c[6]] || "middle";
         out += '<text x="' + num(c[1]) + '" y="' + num(c[2]) + '" text-anchor="' + al + '" dominant-baseline="middle" style="fill:' + f + ";font:700 " + Math.max(4, num(c[5]) || 10) + 'px var(--game-font)">' + h(String(c[3]).slice(0, 60)) + "</text>";
@@ -145,7 +175,16 @@
     power: [["square", 392, 392, 0, 0.08, 0.2], ["square", 523, 523, 0.07, 0.08, 0.2], ["square", 659, 659, 0.14, 0.08, 0.2], ["square", 784, 784, 0.21, 0.18, 0.2]],
     win: [["triangle", 523, 523, 0, 0.13, 0.45], ["triangle", 659, 659, 0.12, 0.13, 0.45], ["triangle", 784, 784, 0.24, 0.13, 0.45], ["triangle", 1047, 1047, 0.36, 0.4, 0.45]],
     lose: [["triangle", 392, 370, 0, 0.18, 0.45], ["triangle", 330, 311, 0.17, 0.18, 0.45], ["triangle", 262, 196, 0.34, 0.45, 0.45]],
+    laser: [["sawtooth", 1500, 240, 0, 0.16, 0.16], ["square", 2200, 500, 0, 0.07, 0.1]],
+    zap: [["sawtooth", 220, 1400, 0, 0.09, 0.18], ["noise", 6000, 1500, 0, 0.08, 0.2]],
+    pop: [["sine", 420, 900, 0, 0.07, 0.5]],
+    thud: [["sine", 130, 42, 0, 0.16, 0.7], ["noise", 500, 90, 0, 0.09, 0.35]],
+    chime: [["sine", 1319, 1319, 0, 0.3, 0.3], ["sine", 1976, 1976, 0.05, 0.35, 0.18], ["triangle", 2637, 2637, 0.1, 0.3, 0.1]],
+    sweep: [["noise", 300, 5000, 0, 0.32, 0.3], ["sine", 200, 900, 0, 0.3, 0.2]],
+    clear: [["square", 659, 659, 0, 0.07, 0.18], ["square", 880, 880, 0.06, 0.07, 0.18], ["square", 1319, 1319, 0.12, 0.2, 0.18], ["noise", 7000, 2000, 0, 0.25, 0.14]],
+    warp: [["sine", 90, 720, 0, 0.5, 0.4], ["triangle", 180, 1440, 0.05, 0.45, 0.15]],
   };
+  var WAVE = { square: 1, triangle: 1, sawtooth: 1, sine: 1, noise: 1 };
   var SOUND_KEY = "gamezplug-sound";
   var audio = null; // { ctx, out, noise }: one for the page, made after the player's first press
 
@@ -170,9 +209,31 @@
     try {
       if (!audio) {
         var ctx = new AC();
+        // Everything goes through one bus: a limiter, so many sounds at once do not crackle, and a faint echo.
         var out = ctx.createGain();
         out.gain.value = 0.35;
-        out.connect(ctx.destination);
+        var last = ctx.destination;
+        if (ctx.createDynamicsCompressor) {
+          var lim = ctx.createDynamicsCompressor();
+          lim.threshold.value = -14;
+          lim.ratio.value = 8;
+          lim.connect(ctx.destination);
+          last = lim;
+        }
+        out.connect(last);
+        if (ctx.createDelay) {
+          var echo = ctx.createDelay(0.5);
+          echo.delayTime.value = 0.19;
+          var back = ctx.createGain();
+          back.gain.value = 0.28;
+          var wet = ctx.createGain();
+          wet.gain.value = 0.16;
+          out.connect(echo);
+          echo.connect(back);
+          back.connect(echo);
+          echo.connect(wet);
+          wet.connect(last);
+        }
         var buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
         var d = buf.getChannelData(0);
         var r = seeded(5);
@@ -187,8 +248,17 @@
       audio = null;
     }
   }
-  function playSound(name, pitch) {
-    var notes = Object.prototype.hasOwnProperty.call(NOTES, name) ? NOTES[name] : null;
+  /** A note a game asked for with kit.tone or kit.music, [id, "tone", wave, from Hz, to Hz, seconds, volume], cleaned. */
+  function toneOf(x) {
+    var lim = function (v, lo, hi, d) {
+      v = Number(v);
+      return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
+    };
+    var f = lim(x[3], 20, 12000, 440);
+    return [[WAVE[x[2]] === 1 ? String(x[2]) : "square", f, lim(x[4], 20, 12000, f), 0, lim(x[5], 0.02, 2, 0.15), Math.max(0.0002, lim(x[6], 0, 1, 0.3))]];
+  }
+  function playSound(name, pitch, notes) {
+    notes = notes || (Object.prototype.hasOwnProperty.call(NOTES, name) ? NOTES[name] : null);
     if (!audio || !notes || audio.ctx.state !== "running") return;
     pitch = Math.min(2, Math.max(0.5, Number(pitch) || 1));
     try {
@@ -302,10 +372,12 @@
     /** Plays what kit.sfx asked for since the last step, each once. */
     function playNew(s, me) {
       var list = s && s.effects && Array.isArray(s.effects.sounds) ? s.effects.sounds : [];
-      list.slice(-4).forEach(function (x) {
+      list.slice(-12).forEach(function (x) {
         if (!Array.isArray(x) || !(x[0] > me.heard)) return;
         me.heard = x[0];
-        if (sound) playSound(String(x[1]), x[2]);
+        if (!sound) return;
+        if (x[1] === "tone") playSound("", 1, toneOf(x));
+        else playSound(String(x[1]), x[2]);
       });
     }
     function press(k, on) {
@@ -473,6 +545,33 @@
             c2.moveTo(num(c[1]), num(c[2]));
             c2.lineTo(num(c[3]), num(c[4]));
             c2.stroke();
+          } else if (c[0] === "ring" && (f = col(c[4]))) {
+            c2.strokeStyle = f;
+            c2.lineWidth = Math.max(0.3, num(c[5]) || 1);
+            c2.beginPath();
+            c2.arc(num(c[1]), num(c[2]), Math.max(0, num(c[3])), 0, Math.PI * 2);
+            c2.stroke();
+          } else if (c[0] === "glow" && (f = col(c[4]))) {
+            var gr = Math.max(0.01, num(c[3]));
+            var edge = col(c[5]);
+            var rg = c2.createRadialGradient(num(c[1]), num(c[2]), 0, num(c[1]), num(c[2]), gr);
+            rg.addColorStop(0, f);
+            if (!edge) rg.addColorStop(0.45, faded(f, 0.38));
+            rg.addColorStop(1, edge || faded(f, 0));
+            c2.fillStyle = rg;
+            if (edge) c2.fillRect(-20, -20, g.width + 40, g.height + 40);
+            else c2.fillRect(num(c[1]) - gr, num(c[2]) - gr, gr * 2, gr * 2);
+          } else if (c[0] === "grad" && (f = col(c[5]))) {
+            var gx = num(c[1]), gy = num(c[2]), gw = Math.max(0, num(c[3])), gh = Math.max(0, num(c[4]));
+            var lg = c[7] === "right" ? c2.createLinearGradient(gx, 0, gx + gw, 0) : c2.createLinearGradient(0, gy, 0, gy + gh);
+            lg.addColorStop(0, f);
+            lg.addColorStop(1, col(c[6]) || f);
+            c2.fillStyle = lg;
+            if (c[8] && c2.roundRect) {
+              c2.beginPath();
+              c2.roundRect(gx, gy, gw, gh, num(c[8]));
+              c2.fill();
+            } else c2.fillRect(gx, gy, gw, gh);
           } else if (c[0] === "text" && (f = col(c[4]))) {
             c2.fillStyle = f;
             c2.font = "700 " + Math.max(4, num(c[5]) || 10) + "px " + font;
@@ -577,5 +676,5 @@
     }
   }
 
-  root.GamesRuntime = { instance: instance, svg: svg, seeded: seeded, player: player, hud: hud, escape: h, sounds: Object.keys(NOTES), version: 2.1 };
+  root.GamesRuntime = { instance: instance, svg: svg, seeded: seeded, player: player, hud: hud, escape: h, sounds: Object.keys(NOTES), version: 2.2 };
 })(typeof globalThis !== "undefined" ? globalThis : this);

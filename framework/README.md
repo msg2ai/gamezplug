@@ -60,6 +60,12 @@ Pause, Restart and Back to the directory are buttons the runtime always shows.
 | `["poly", colour, x1, y1, x2, y2, x3, y3, ...]` | a filled polygon, three points or more |
 | `["line", x1, y1, x2, y2, colour, width]` | |
 | `["text", x, y, text, colour, size, align?]` | `align` is left, right or center (default); 60 characters |
+| `["grad", x, y, w, h, from, to, dir?, radius?]` | a box filled with a gradient between two colours: `"down"` (default) or `"right"` |
+| `["glow", x, y, r, colour, edge?]` | a soft light: `colour` at the centre, fading to nothing at `r`. With `edge`, it fades to that colour instead and everything beyond `r` is `edge` too: a vignette, or the dark around a lamp |
+| `["ring", x, y, r, colour, width]` | the outline of a circle: a shockwave, a halo, an orbit |
+
+`grad`, `glow` and `ring` came with kit 2.2. A glow costs more to paint than a circle: use circles with a see-through
+colour for the hundreds of small things, and glows for the few lights that matter.
 
 A colour is a hex colour (`#ffcf5a`, `#ffcf5a80`) or a theme colour by name: `bg`, `card`, `card2`, `line`, `fg`,
 `muted`, `a1`, `a2`, `ink`. Theme colours follow the player's light or dark mode; `ctx.mode` says which, for your own
@@ -70,8 +76,11 @@ hex colours.
 `ctx.kit` (framework/kit.js) has pure helpers: `clamp`, `lerp`, `dist`, `overlap(a, b)` and `circleBox(cx, cy, r, box)`
 for collisions, `grid(w, h, fill)`, `int(rand, lo, hi)`, `pick(rand, list)`, `shuffle(rand, list)`, `steps(seconds)`,
 countdowns (`timer(s, key, seconds)`, `tick(s, key)`, `secondsLeft(s, key)`), and `shape.*` builders including
-`shape.bar` (a progress bar on the board) and `shape.banner` (a message panel), `fx` and `sfx`, effects and sounds
-(below), and `d3`, the 3D renderer (below). `kit.version` is 2.1.
+`shape.bar` (a progress bar on the board), `shape.banner` (a message panel) and `shape.grad`, `shape.glow` and
+`shape.ring`, `colour.tint(c, t)`, `colour.mix(a, b, t)` and `colour.alpha(c, a)` for hex colours, `hash(n)` (a number
+from 0 to 1 that is always the same for `n`: where a leaf or a star goes, without keeping it in the state), `fx`,
+`sfx`, `tone` and `music`, effects, sounds and music (below), and `d3`, the 3D renderer (below). `kit.version` is 2.2;
+a game that uses what 2.2 added can ask `kit.version >= 2.2` (or `kit.music`) and draw plainly without it.
 
 ## Effects and sounds
 
@@ -97,15 +106,49 @@ function draw(s) {
 | --- | --- |
 | `fx.pop(s, x, y, text, { colour, size, seconds, rise })` | Text that rises and fades (24 characters) |
 | `fx.burst(s, x, y, { colour or colours, count, speed, size, gravity, seconds, angle, spread })` | Particles that fly out: all round, or within `spread` radians of `angle` (up is `-Math.PI / 2`). At most 40 |
+| `fx.burst` with `glow: true` or `kind: "spark"` | The same particles with a light under each, or drawn as streaks |
+| `fx.ring(s, x, y, { colour, radius, width, seconds })` | A ring that grows to `radius` and fades: a shockwave |
+| `fx.glow(s, x, y, { colour, radius, seconds })` | A flare of light that swells and fades |
 | `fx.shake(s, strength, seconds)` | The whole board shakes, `strength` pixels at first (at most 12). The runtime skips it for players who ask for less motion |
 | `fx.flash(s, colour, seconds)` | A faint colour over the board that fades out |
-| `sfx(s, name, { pitch })` | A sound: `blip`, `coin`, `hit`, `power`, `jump`, `shoot`, `boom`, `win`, `lose` or `tick` (`kit.sounds`). `pitch` is 0.5 to 2; at most 4 sounds a step |
+| `sfx(s, name, { pitch })` | A sound: `blip`, `coin`, `hit`, `power`, `jump`, `shoot`, `boom`, `win`, `lose`, `tick`, `laser`, `zap`, `pop`, `thud`, `chime`, `sweep`, `clear` or `warp` (`kit.sounds`). `pitch` is 0.5 to 2; at most 12 sounds a step, music included |
+| `tone(s, hz, { wave, to, seconds, volume })` | A note of your own: `wave` is `square`, `triangle`, `sawtooth`, `sine` or `noise`, `to` the pitch it slides to |
 
 - Use hex colours for effects: they fade out. A theme colour (`a1`) works too, but stays solid until it ends.
 - At most 48 effects run at once; the oldest make way. Particles count towards the 4,000 shapes of a frame.
 - The runtime makes the sounds itself, so there are no audio files. Nothing plays before the player starts the game,
   and the sound button next to Pause turns it off. Never rely on sound alone to tell the player something.
-- Full examples: [Comet Watch](../games/comet-watch/) and the arcade template.
+- Full examples: [Comet Watch](../games/comet-watch/), [Firefly Maze](../games/firefly-maze/), [Cargo Drop](../games/cargo-drop/)
+  and the arcade template.
+
+### Music
+
+A tune is written as text and played by the game's own steps, so it pauses, restarts and replays with the game and
+needs no files:
+
+```js
+var SONG = kit.song({                     // once, in game(ctx)
+  bpm: 120,
+  tracks: [
+    { wave: "triangle", volume: 0.2, notes: "A2 . A2 . A3 . A2 . | F2 . F2 . F3 . F2 ." },
+    { wave: "square", volume: 0.05, notes: "A4 C5 E5 C5 A4 C5 E5 A5 | F4 A4 C5 A4 F4 A4 C5 F5" },
+    { wave: "drums", volume: 0.2, notes: "k . h . s . h ." },
+  ],
+});
+function step(s, input, rand) {
+  kit.fx.step(s);
+  kit.music(s, SONG, { tempo: 1 + s.level * 0.05 });   // once in every step
+  return s;
+}
+```
+
+- Every token is a sixteenth note: a note (`C4`, `F#3`, `Bb2`), `-` to hold the note before it, `.` for a rest. `|`
+  is ignored: put it between bars. A `drums` track takes `k` (kick), `s` (snare), `h` (hat) and `o` (open hat).
+- Up to 6 tracks of up to 512 tokens. Each track loops on its own length, so a short bass line can run under a long
+  melody. Keep the melody quiet (0.04 to 0.1) and the bass and drums around 0.2.
+- `kit.music(s, song, { tempo, volume })`: `tempo` 0.5 to 2 speeds the tune up with the game, `volume` 0 to 1 turns
+  it down for a moment. Another song starts from its beginning; `kit.music(s, null)` is silence.
+- Write your own tune. A melody copied from another game or a song is not accepted (CONTRIBUTING.md).
 
 ## 3D games
 

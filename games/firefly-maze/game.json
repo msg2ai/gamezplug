@@ -3,11 +3,11 @@
   "id": "firefly-maze",
   "name": "Firefly Maze",
   "summary": "A maze chase in a hedge garden at night: collect every dew drop, dodge the beetles, and catch them while a lantern burns.",
-  "description": "You are a firefly in a walled hedge garden after dark. Dew drops line every path, and three beetles roam the hedges looking for you.\n\nLight one of the four lanterns in the corners and the beetles turn pale and slow for a few seconds: that is your moment to catch them, for more points with every one in a row. Clear the garden of dew to move on to the next night, where the beetles are a little faster.",
+  "description": "You are a firefly in a walled hedge garden after dark, and your own light is most of what there is to see by. Dew drops glint along every path, and three beetles with glowing eyes roam the hedges looking for you.\n\nLight one of the four lanterns in the corners and the garden brightens: the beetles turn pale and slow for a few seconds, and that is your moment to catch them, for more points with every one in a row. Every dew drop is a note of a scale, so a long run plays a tune. Clear the garden to move on to the next night, where the hedges change and the beetles are a little faster.",
   "category": "arcade",
   "tags": ["maze", "chase", "retro", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.0.0",
+  "version": "2.0.0",
   "license": "MIT",
   "instructions": {
     "goal": "Collect every dew drop in the garden without touching a beetle. Clear the garden to start a faster night.",
@@ -18,7 +18,8 @@
     "tips": [
       "Save the lanterns for when the beetles close in.",
       "Catching beetles one after another scores more each time.",
-      "A turn pressed early is taken at the next corner."
+      "A turn pressed early is taken at the next corner.",
+      "Red eyes in the dark are a beetle coming your way."
     ]
   },
   "theme": "nightfall",

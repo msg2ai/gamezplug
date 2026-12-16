@@ -41,7 +41,7 @@ The path from an idea to a game in the directory:
 | Scope | A community pull request changes one game folder, one theme, one layout or one `plugins/<id>.json`, and nothing else. |
 | Metadata | `game.json` has every required field, plain text only, an open license, a known theme, layout and category. |
 | Code | `game.js` starts with `function game(ctx) {`, is at most 48,000 characters, and uses none of: the page (`document`, `window`, ...), the network, timers, `eval` or `Function`, the clock (`Date`), `Math.random`, prototypes or constructors, template literals. |
-| Play | The game is played for a minute with made-up key presses, dark and light, restarting after each game over. It must not throw, stall (5 seconds for the minute) or draw anything but rect, circle, poly, line and text. |
+| Play | The game is played for a minute with made-up key presses, dark and light, restarting after each game over. It must not throw, stall (5 seconds for the minute) or draw anything but rect, circle, poly, line, text, grad, glow and ring. |
 | Artwork | `cover.svg` is shapes, text, gradients and clip paths only: no scripts, event handlers, styles, outside links or images. |
 | Secrets | No secret-looking strings or key files anywhere in the pull request. |
 
