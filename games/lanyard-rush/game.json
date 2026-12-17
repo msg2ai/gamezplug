@@ -1,0 +1,40 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "lanyard-rush",
+  "name": "Lanyard Rush",
+  "summary": "Ride a 3D coaster through a conference park at golden hour: lean through the lane gates, scream the drops, boost the straights.",
+  "description": "A roller coaster ride through a conference park as the sun goes down: a chain lift, a 36-metre drop, a loop, a helix and twelve lane gates, drawn in 3D with a chase camera that banks and rolls with the track.\n\nLean left and right to line up a lane through each gate: lit lanes pay, closed lanes bump. Hold Hands up on the drops to build the scream multiplier, and let go before the sharp banked turns or lose it. Boost spends a meter you refill by riding well. The ride ends with a score, the gates you hit, your top speed and how much of the track you covered.\n\nWhose ride it is arrives as data: a host can hand the game a name, colours, a logo and sponsors, shown on the entrance sign, the billboards along the track and the results panel. Without one, the ride is the game's own.",
+  "category": "racing",
+  "tags": ["3d", "roller-coaster", "arcade", "keyboard", "touch", "events"],
+  "author": {
+    "name": "BizPlug",
+    "github": "msg2ai",
+    "url": "https://www.bizplug.ai"
+  },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Ride the whole course: score through the twelve lane gates with your combo and scream multiplier, and reach 10,000 for the gold pass.",
+    "controls": [
+      { "keys": "Left and right", "does": "Lean into a lane" },
+      { "keys": "Space or Hands up", "does": "Hold on drops to build the scream multiplier; let go before sharp turns" },
+      { "keys": "Up or Boost", "does": "Spend the boost meter to go faster" },
+      { "keys": "P or Escape", "does": "Pause" }
+    ],
+    "tips": [
+      "The next gate's lanes are at the bottom of the board: gold pays most, a red x is closed.",
+      "Hands up makes leaning slower: pick your lane before a drop, then scream.",
+      "Gold ties on the track mean a drop (hands up); red and white ties mean a sharp turn (hands down).",
+      "Boost refills from gates and screams. Spend it on straights: speed above 100 km/h scores on its own."
+    ]
+  },
+  "theme": "arcade",
+  "layout": "arena",
+  "players": 1,
+  "minutes": 1,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "A coaster train full of riders with their hands up cresting a hill above a park of white halls, tents and sponsor billboards at sunset"
+  },
+  "prompts": ["Let's play Lanyard Rush", "Ride a 3D roller coaster"]
+}
