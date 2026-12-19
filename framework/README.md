@@ -421,8 +421,7 @@ return [["rect", 0, 0, 240, 320, "#141a2e"]].concat(faces);
 - **Budget:** a frame is still at most 4,000 shapes. Low-poly scenes of a few hundred faces play smoothly on a phone;
   `npm run check` reports the most shapes a frame used.
 
-Start from the 3D template: `npm run new -- my-game --template 3d`. [Canyon Glide](../games/canyon-glide/) is a full
-example.
+Start from the 3D template: `npm run new -- my-game --template 3d`.
 
 ## 3D by WebGL
 
@@ -482,6 +481,8 @@ function draw(s) {
 
 Start from the template: `npm run new -- my-game --template three`. [Beacon Moon](../games/beacon-moon/) is a full
 example: a moon you walk round, a sun with shadows, lamps, textures, taps turned into places, and Blender models.
+[Canyon Glide](../games/canyon-glide/) is another: a long canyon built once and slid towards the camera, painted
+unlit so that it stays quick, with shadows projected by hand and a finger that steers like a stick.
 
 ### Models from Blender
 
