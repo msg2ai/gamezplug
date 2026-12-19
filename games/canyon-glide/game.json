@@ -2,14 +2,15 @@
   "$schema": "../../framework/game.schema.json",
   "id": "canyon-glide",
   "name": "Canyon Glide",
-  "summary": "Chase the sunset through 45 gates. Bank through gold rings or risk the tighter cyan route for triple points.",
-  "description": "Fly from Amber Bend to Starfall Pass, through a sandstone canyon that changes from sunset to starlight. Collect at least 30 rings and reach the end with your glider intact.\n\nUse Focus to slow your approach. Centered passes refill more Focus and add 75 points. Every fifth gate offers a high-risk cyan shortcut for triple base points.",
+  "summary": "Fly a glider down a 3D canyon at sunset. Thread 45 ring gates, dodge the spires, and risk the tighter cyan rings for triple points.",
+  "description": "Fly from Amber Bend to Starfall Pass, down a sandstone canyon that goes from sunset to starlight. Collect at least 30 rings and reach the end with your glider intact.\n\nThe canyon, its spires and ring gates are real 3D (WebGL), with a glider modelled in Blender, long evening shadows, haze and a sky that changes with every sector. Steer with the arrows or by sliding a finger: the glider turns by how far you slide.\n\nUse Focus to slow your approach. Centered passes refill more Focus and add 75 points. Every fifth gate offers a high-risk cyan shortcut for triple base points.",
   "category": "racing",
   "tags": [
     "3d",
+    "webgl",
+    "blender",
     "flying",
     "arcade",
-    "keyboard",
     "touch"
   ],
   "author": {
@@ -17,7 +18,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "2.0.1",
+  "version": "3.0.0",
   "license": "MIT",
   "instructions": {
     "goal": "Collect 30 or more rings across 45 gates and survive all three sectors.",
@@ -31,8 +32,16 @@
         "does": "Climb and dive"
       },
       {
+        "keys": "Slide a finger on the board",
+        "does": "Steer, climb and dive: the further you slide, the faster"
+      },
+      {
         "keys": "Space or Focus",
         "does": "Hold to slow time. Pass through rings to recharge."
+      },
+      {
+        "keys": "Touch and hold the Focus bar",
+        "does": "Slow time; slide from there to steer as well"
       },
       {
         "keys": "P or Escape",
@@ -42,7 +51,8 @@
     "tips": [
       "The white dot shows where you will cross the next gate if you hold your position.",
       "Chain rings for up to a 5× multiplier. Cyan rings triple the base value.",
-      "Climb above low spires or steer clear. Each remaining life earns 500 points on a win."
+      "Climb above low spires or steer clear. Each remaining life earns 500 points on a win.",
+      "By touch, small slides make small corrections. Lift your finger and the glider levels out."
     ]
   },
   "theme": "synthwave",
@@ -51,7 +61,7 @@
   "minutes": 1,
   "art": {
     "cover": "cover.svg",
-    "alt": "A white glider flying down a low-poly desert canyon at sunset towards golden hoops and rock pillars"
+    "alt": "A white glider with orange wing tips flying down a low-poly desert canyon at sunset towards golden rings and a rock spire"
   },
   "prompts": [
     "Let's play Canyon Glide",

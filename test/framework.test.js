@@ -1565,6 +1565,101 @@ test("Beacon Moon: a swipe steers gently and by how far the finger slides, and a
   assert.ok(reached > 40, "most taps on the lower board land on the moon");
 });
 
+test("Canyon Glide 3: a Blender glider packed as it is in artwork/, played with and without it, steered by a slide in proportion, won by its bot", async () => {
+  const { botProblems } = await import("../framework/check.js");
+  const T = (await kitOf()).three;
+  const art = (name) => readFileSync(resolve(root, "artwork/canyon-glide", name), "utf8");
+  const data = readFileSync(resolve(root, "games/canyon-glide/data.txt"), "utf8");
+  const code = readFileSync(resolve(root, "games/canyon-glide/game.js"), "utf8");
+  const { factory, kit } = checks.loadGame(code, kitJs, 5000);
+
+  // The glider is a real Blender export, and data.txt holds it as it is in artwork/.
+  assert.match(art("glider.obj"), /^# Blender \d/);
+  assert.deepEqual(checks.dataProblems(data), []);
+  const glider = T.obj(art("glider.obj"), { mtl: art("glider.mtl") });
+  assert.equal(glider.i.length / 3, 332);
+  assert.equal(wrongWay(glider), 0);
+  assert.ok(glider.c && glider.c.length === glider.p.length, "it brings its colours");
+  const packed = T.obj(kit.part(data, "glider"), { mtl: kit.part(data, "glider-mtl") });
+  assert.equal(packed.i.length, glider.i.length, "run `npm run models -- canyon-glide` after changing the model");
+  assert.equal(packed.p.length, glider.p.length);
+  assert.ok([...packed.p].every((x, k) => Math.abs(x - glider.p[k]) < 1e-3));
+  // Its nose points down the canyon, away from the camera, and its wings are no wider than a gold ring lets through.
+  const xs = [...glider.p].filter((_, k) => k % 3 === 0);
+  const zs = [...glider.p].filter((_, k) => k % 3 === 2);
+  assert.ok(Math.max(...zs) > 1 && Math.min(...zs) > -1.1, "nose ahead");
+  assert.ok(Math.max(...xs) < 1.55 && Math.abs(Math.max(...xs) + Math.min(...xs)) < 1e-3, "two wings alike");
+
+  // It keeps the rules of a game, and plays with the model and (a host that has no data for it) without.
+  assert.deepEqual(codeProblems(code), []);
+  const withData = playProblems(code, kitJs, 600, { data });
+  assert.deepEqual(withData.problems, []);
+  const bare = playProblems(code, kitJs, 600, { data: "" });
+  assert.deepEqual(bare.problems, []);
+  const game = (d, mode = "dark") => factory({ mode, kit, data: d });
+  const dice = () => {
+    let seed = 7;
+    return () => {
+      seed = (seed + 0x6d2b79f5) >>> 0;
+      let t = seed;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  // A frame is two views with one camera (the canyon, then the things in it), small enough for the flat fallback.
+  const frame = (d, mode) => {
+    const g = game(d, mode);
+    const views = g.draw(g.start(dice(), null, {})).filter((c) => c[0] === "three").map((c) => kit.three.read(c));
+    return { views: views.length, tris: views.reduce((n, v) => n + v.tris, 0), eye: views.map((v) => [v.cam.x, v.cam.y, v.cam.z, v.cam.pitch].join()) };
+  };
+  const full = frame(data, "dark");
+  assert.equal(full.views, 2);
+  assert.equal(full.eye[0], full.eye[1]);
+  assert.ok(full.tris > 2500 && full.tris < T.max.flat, full.tris + " triangles");
+  assert.equal(full.tris - frame("", "light").tris, 332 - 8, "without data.txt it flies a paper dart of eight faces");
+
+  // A finger steers like a stick: by how far it has slid from where it came down, never all at once.
+  const none = { left: false, right: false, up: false, down: false, a: false, back: false };
+  const fly = (inputAt, steps = 40) => {
+    const g = game(data);
+    const rand = dice();
+    let s = g.start(rand, null, {});
+    for (let i = 0; i < steps; i++) s = g.step(s, { ...none, hit: { ...none }, typed: "", pointer: { x: 0, y: 0, down: false, hit: false, up: false, fromX: 0, fromY: 0 }, ...inputAt(i) }, rand) || s;
+    return s;
+  };
+  const slide = (fx, fy, dx, dy, steps) => fly((i) => ({ pointer: { x: fx + dx, y: fy + dy, down: true, hit: i === 0, up: false, fromX: fx, fromY: fy } }), steps);
+  const arrow = fly(() => ({ right: true }));
+  const short = slide(200, 300, 8, 0), medium = slide(200, 300, 24, 0), long = slide(200, 300, 64, 0);
+  assert.ok(short.px > 0.2 && short.px < medium.px * 0.4 && medium.px < long.px * 0.45, "the further the finger slides, the more the glider turns");
+  assert.ok(Math.abs(short.vx / arrow.vx - 8 / 64) < 0.01 && Math.abs(medium.vx / arrow.vx - 24 / 64) < 0.01, "in proportion");
+  assert.ok(long.px < arrow.px && long.px > arrow.px * 0.9 && Math.abs(long.vx - arrow.vx) < 1e-4, "a full slide reaches the arrows' rate, a little later");
+  assert.ok(slide(200, 300, 200, 0).vx <= arrow.vx + 1e-9, "and never more");
+  assert.ok(slide(200, 300, 64, 0, 2).vx < arrow.vx * 0.2, "it does not jump: two steps in, the glider has hardly begun to turn");
+  assert.ok(Math.abs(slide(200, 300, -24, 0).px + medium.px) < 1e-9, "left is the mirror of right");
+  assert.ok(Math.abs(slide(40, 90, 24, 0).px - medium.px) < 1e-9, "where the finger comes down does not matter");
+  assert.ok(slide(200, 300, 0, -30).py > 3.5 && slide(200, 300, 0, 30).py < 2.5 && slide(200, 300, 0, -30).px === 0, "up climbs, down dives");
+  const let_go = fly((i) => (i < 20 ? { pointer: { x: 264, y: 300, down: true, hit: i === 0, up: false, fromX: 200, fromY: 300 } } : {}), 60);
+  assert.ok(Math.abs(let_go.vx) < 1e-4 && let_go.sx === 0, "a lifted finger lets the glider level out");
+  // Focus by touch: a finger that comes down on the Focus bar slows time while it stays down, and steers too.
+  const plain = fly(() => ({}));
+  const held = slide(200, 412, 0, 0);
+  assert.ok(held.slow && held.focus < 100 && held.d < plain.d * 0.5 && plain.focus === 100);
+  assert.ok(!slide(200, 300, 0, 0).slow, "a finger anywhere else does not");
+  const both = slide(200, 412, 24, 0);
+  assert.ok(both.slow && Math.abs(both.px - medium.px) < 1e-9);
+  assert.ok(fly(() => ({ a: true })).d === held.d, "the Focus button and Space do the same");
+  assert.ok(Number.isFinite(fly(() => ({ pointer: { x: 50, y: 50, down: true, hit: true, up: false } })).px), "a pointer with no start is no trouble");
+
+  // Keys fly exactly as in version 2: the bot's whole flight has the same length and score, and wins on both seeds.
+  const bot = botProblems(code, kitJs, { data });
+  assert.deepEqual(bot.problems, []);
+  assert.deepEqual({ won: bot.report.won, wins: bot.report.wins, seeds: bot.report.seeds }, { won: true, wins: 2, seeds: 2 });
+  assert.deepEqual([bot.report.score, bot.report.steps], [35375, 3652]);
+  assert.equal(botProblems(code, kitJs, { data: "" }).report.wins, 2);
+  assert.deepEqual(svgProblems(readFileSync(resolve(root, "games/canyon-glide/cover.svg"), "utf8")), []);
+});
+
 test("the three template makes a game that passes, and its bot finishes it", async () => {
   const { botProblems } = await import("../framework/check.js");
   const code = readFileSync(resolve(root, "templates/three/game.js"), "utf8");
