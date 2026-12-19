@@ -37,27 +37,29 @@ A game is one pure function, `function game(ctx)`, that returns its size, its co
 everything else: the frame loop, the keyboard and the touch pad, painting, and the components around the board
 (score, best, level, lives, timer, progress, pause, restart, back to the directory). A game never touches the page,
 the network, a timer or the clock, which is what lets it run safely inside a chat. [framework/README.md](framework/README.md)
-is the full contract. 3D games work the same way: `ctx.kit.d3` renders a scene of meshes into shapes, and `npm run new -- my-game --template 3d` starts one.
+is the full contract. 3D games work the same way: `ctx.kit.d3` renders a scene of meshes into shapes, and `npm run new -- my-game --template 3d` starts one. For real 3D (WebGL: light for every pixel, shadows, textures, Blender models) there is `ctx.kit.three` and `--template three`.
 
 The kit also speaks the language of engines you may know, as plain data a chat can run safely: bodies and tile maps
 in the manner of Phaser's Arcade Physics (`kit.physics`, `kit.tiles`), sprites written as text as in PICO-8
 (`kit.pixel`), grid puzzles as PuzzleScript-style rules (`kit.rules`) and interactive stories in a subset of Ink
-(`kit.story`). A game can read taps, drags and swipes (`pointer: true`). Kit 2.3 adds saved progress (`state.save`), music, tweens, pathfinding, an opponent for board games (`kit.think`), cards, bouncing balls and on-board buttons. Templates: `platformer`, `rules`, `story`, `board`. Kit 2.4 adds a game's own data (`data.txt`, such as a word list) and pictures (`images/`), the day for daily puzzles and streaks, and typed letters with a keyboard on screen for phones. Template: `word`.
+(`kit.story`). A game can read taps, drags and swipes (`pointer: true`). Kit 2.3 adds saved progress (`state.save`), music, tweens, pathfinding, an opponent for board games (`kit.think`), cards, bouncing balls and on-board buttons. Templates: `platformer`, `rules`, `story`, `board`. Kit 2.4 adds a game's own data (`data.txt`, such as a word list) and pictures (`images/`), the day for daily puzzles and streaks, and typed letters with a keyboard on screen for phones. Template: `word`. Kit 2.5 adds glows, gradients, skies, rain and light (`kit.scene`), drums, pictures pre-rendered from SVG (`npm run art`), and bots: a game can play itself, as a demo for players and as proof to the checker that it can be finished. Kit 2.6 adds real 3D painted by WebGL (`kit.three`: geometries, materials, meshes, a camera, a sun with shadows, lamps, fog, in the words of Three.js but as plain data, with flat faces where a device has no WebGL) and models from Blender (`npm run models`). Template: `three`.
 
 ## What is here
 
 ```
 games/<id>/          one folder per game: game.json (metadata), game.js (the game), cover.svg (artwork), README.md, and if the
                      game needs them data.txt (a word list, levels) and images/ (its pictures)
+artwork/<id>/        optional sources: SVG pictures that `npm run art -- <id>` pre-renders into games/<id>/images/, and
+                     3D models (.obj, from Blender) that `npm run models -- <id>` packs into games/<id>/data.txt
 templates/           starter games: arcade (catch things, every HUD component), grid (a tile puzzle), 3d (a lane runner),
                      platformer (bodies, a tile map, sprites), rules (a pushing puzzle as rules), story (interactive fiction)
-                     board (three in a row against an opponent that thinks ahead) and word (a daily word puzzle with a
-                     word list, typed letters and a streak)
+                     board (three in a row against an opponent that thinks ahead), word (a daily word puzzle with a
+                     word list, typed letters and a streak) and three (real 3D by WebGL: a ball on a slab, with shadows)
 community/themes/    community themes: <id>.json, or <id>/ with theme.json and its header and footer pictures (THEMES.md)
 community/layouts/   community layouts, one folder each: layout.json, layout.js and layout.css (LAYOUTS.md)
 framework/           the runtime, the kit, the standard themes and layouts, the card, the MCP server, the checks
   runtime.js           runs a game in a page: loop, input, painting and the HUD components
-  kit.js               pure helpers every game gets as ctx.kit (collisions, grids, timers, shapes, 3D)
+  kit.js               pure helpers every game gets as ctx.kit (collisions, grids, timers, shapes, 3D, WebGL scenes)
   themes/              the standard colour themes (nightfall, arcade, grove, synthwave, overclock), dark and light
   runtime.css          the player's look
   layouts/             the standard layouts (stacked, side, compact, arena, handheld), each a package

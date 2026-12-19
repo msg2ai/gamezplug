@@ -3,11 +3,11 @@
   "id": "moss-hopper",
   "name": "Moss Hopper",
   "summary": "A platformer in five hand-drawn valleys: chain fireflies, bounce off beetles and dragonflies, and find three moss stars in each.",
-  "description": "A small frog sets out to light the valley again, one door at a time. Run and jump through five hand-drawn valleys: a firefly meadow, a hollow of bounce mushrooms, a marsh of drifting lily pads, a pass full of brambles and the climb up the old oak.\n\nFireflies caught one after another build a combo. Beetles and dragonflies can be landed on, and a held jump bounces higher off them; spiky urchins cannot. Three moss stars hide in every valley, some of them off the safe path.\n\nA hurt frog comes back on the last firm ground, with three hops to spare in each valley. The valley reached and the stars found are kept, so the next game starts from a map of the valleys.",
+  "description": "A small frog sets out to light the valley again, one door at a time. Run and jump through five hand-drawn valleys: a firefly meadow, a hollow of bounce mushrooms, a marsh of drifting lily pads, a pass full of brambles and the climb up the old oak. Each valley has its own painted backdrop that slides by in layers, by night or by day: misty hills, toadstools that breathe light, willows, a drizzle over the brambles.\n\nFireflies caught one after another build a combo. Beetles and dragonflies can be landed on, and a held jump bounces higher off them; spiky urchins cannot. Three moss stars hide in every valley, some of them off the safe path.\n\nA hurt frog comes back on the last firm ground, with three hops to spare in each valley. The valley reached and the stars found are kept, so the next game starts from a map of the valleys.",
   "category": "action",
   "tags": ["platformer", "pixel-art", "levels", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "instructions": {
     "goal": "Reach the glowing door at the end of each of the five valleys, and find the three moss stars on the way. Three hurts in one valley end the run.",
@@ -21,7 +21,7 @@
       "Hold Jump as you land on a beetle or a dragonfly to bounce much higher. Never land on a spiky urchin.",
       "Pink mushrooms throw you high, and lily pads carry you: you can jump up through a pad from below.",
       "You can still jump just after running off a ledge, and a press just before landing counts.",
-      "Stars are shown at the top left: gold and filled when found, hollow when not."
+      "Stars are shown at the top left: gold and filled when found, hollow when not. Watch a demo shows the way to every one."
     ]
   },
   "theme": "grove",

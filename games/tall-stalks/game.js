@@ -10,14 +10,14 @@ function game(ctx) {
   var DX = 16, HX = 112, TY = 14;
   var dark = ctx.mode === "dark";
   var C = dark
-    ? { sky: "#0d1712", sky2: "#12211a", hill: "#17291f", hill2: "#1c3326", soil: "#2b2117", soil2: "#3a2c1d", stake: "#2d4234", vine: "#3f9a56", leaf: "#58b96c", leaf2: "#7fd18b", bloom: "#f2c95c", bloom2: "#fff0b8", face: "#f4f1ea", shade: "#00000040", back: "#2f7d4f", red: "#c8322d", blk: "#1c1f26", bad: "#ff7a66", glow: "#d9f99d", fit: "#7fd18b" }
-    : { sky: "#e6f2e3", sky2: "#d8ebd5", hill: "#c3dfc0", hill2: "#aed3ab", soil: "#a98458", soil2: "#8f6d45", stake: "#9db89a", vine: "#3f8f4d", leaf: "#4da35c", leaf2: "#2f8a42", bloom: "#e0a51f", bloom2: "#fff3c4", face: "#fbf9f3", shade: "#00000026", back: "#2f8a55", red: "#c8322d", blk: "#1c1f26", bad: "#c93b28", glow: "#ffffff", fit: "#2f8a42" };
+    ? { sky: "#2b1c11", sky2: "#17332c", soil2: "#3a2c1d", stake: "#5b4630", note: "#d9c9ae", lamp: "#ffc861", orb: "#dff3cf", fly: "#eaff9a", vine: "#3f9a56", leaf: "#58b96c", leaf2: "#7fd18b", bloom: "#f2c95c", bloom2: "#fff0b8", face: "#f4f1ea", shade: "#00000040", back: "#2f7d4f", red: "#c8322d", blk: "#1c1f26", bad: "#ff7a66", glow: "#d9f99d", fit: "#7fd18b" }
+    : { sky: "#e3c79a", sky2: "#b8dfc0", soil2: "#8f6d45", stake: "#a0794a", note: "#5a4326", lamp: "#fff3b0", orb: "#fff6c2", fly: "#ffffff", vine: "#3f8f4d", leaf: "#4da35c", leaf2: "#2f8a42", bloom: "#e0a51f", bloom2: "#fff3c4", face: "#fbf9f3", shade: "#00000026", back: "#2f8a55", red: "#c8322d", blk: "#1c1f26", bad: "#c93b28", glow: "#ffffff", fit: "#2f8a42" };
   var NAMES = ["Window box", "Back garden", "Allotment", "Hillside", "Giant's field"];
   var TARGET = [1200, 2200, 3200, 4300, 5500];
   var PIP = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" };
   var MENU = U.column({ x: 36, y: 58, w: 208, h: 178 }, PLOTS, 30, 7);
   var CALM = ["G4 B4 D5:2 B4 A4 G4:2 E4 G4 A4:2 G4 E4 D4:2 G4 B4 D5:2 E5 D5 B4:2 A4 G4 E4:2 G4:4", "G2:4 D3:4 C3:4 G2:4 G2:4 E3:4 C3:2 D3:2 G2:4"];
-  var BRIGHT = ["D5 B4 G4 B4 D5 E5 D5:2 E5 D5 B4 A4 G4 A4 B4:2 D5 B4 G4 B4 D5 G5 E5:2 D5 B4 A4 B4 G4:4", "G2:2 D3:2 G2:2 D3:2 C3:2 G3:2 C3:2 D3:2 G2:2 D3:2 E3:2 B2:2 C3:2 D3:2 G2:4"];
+  var BRIGHT = ["D5 B4 G4 B4 D5 E5 D5:2 E5 D5 B4 A4 G4 A4 B4:2 D5 B4 G4 B4 D5 G5 E5:2 D5 B4 A4 B4 G4:4", "G2:2 D3:2 G2:2 D3:2 C3:2 G3:2 C3:2 D3:2 G2:2 D3:2 E3:2 B2:2 C3:2 D3:2 G2:4", "kick:2 hat hat kick hat snare:2 kick:2 hat hat kick hat snare:2 kick:2 hat hat kick hat snare:2 kick:2 hat hat kick hat snare:2"];
   var TENSE = ["E4 G4 B4:2 A4 G4 E4:2 D4 E4 G4:2 F#4 E4 D4:2 E4 G4 B4:2 D5 B4 A4:2 G4 F#4 E4:2 E4:4", "E2:4 B2:4 D3:4 A2:4 E2:4 G2:4 A2:2 B2:2 E2:4"];
 
   function laneX(i) { return 24 + i * 88; }
@@ -244,24 +244,22 @@ function game(ctx) {
     }
   }
   function scene(out, s) {
-    out.push(S.rect(0, 0, W, H, C.sky));
-    out.push(S.rect(0, 150, W, 160, C.sky2));
-    out.push(S.poly(C.hill, [0, 232, 50, 196, 110, 220, 170, 186, 230, 214, 280, 192, 280, 280, 0, 280]));
-    out.push(S.poly(C.hill2, [0, 252, 70, 228, 140, 246, 210, 224, 280, 244, 280, 280, 0, 280]));
-    // Fireflies at dusk, pollen by day: slow dots at three depths.
-    for (var i = 0; i < 10; i++) {
+    var i, t = s.t;
+    // The painted garden (art/bg-dark, art/bg-light) over a plain fade, in case the picture is not ready yet.
+    out.push(S.grad(0, 0, W, H, C.sky, C.sky2));
+    out.push(S.image(dark ? "bg-dark" : "bg-light", 0, 0, W, H));
+    // Live light on the painting: the moon or the sun breathes, the shed window flickers, a lamp warms the shelf.
+    out.push(S.glow(96, 128, 46 + Math.sin(t / 50) * 5, C.orb, dark ? 0.28 : 0.5));
+    out.push(S.glow(184.5, 225, 13 + Math.sin(t / 7) * 1.2 + Math.sin(t / 3.1) * 0.6, C.lamp, dark ? 0.75 : 0.3));
+    if (dark) out.push(S.glow(140, -30, 190, "#ffb45e", 0.2 + Math.sin(t / 23) * 0.015));
+    // Fireflies at dusk, pollen by day: slow lights at three depths.
+    for (i = 0; i < 10; i++) {
       var d = 1 + (i % 3), sp = 0.05 * d;
-      var x = (i * 67 + s.t * sp + Math.sin(s.t / 90 + i) * 6) % (W + 20) - 10;
-      var y = 30 + ((i * 53) % 200) + Math.sin(s.t / 70 + i * 2) * 5;
-      var on = 0.35 + 0.3 * Math.sin(s.t / 26 + i * 1.7);
-      var a = Math.round(kit.clamp(on, 0.1, 0.8) * 255).toString(16);
-      out.push(S.circle(x, y, 0.7 + d * 0.5, (dark ? "#eaff9a" : "#ffffff") + (a.length < 2 ? "0" + a : a)));
-    }
-    out.push(S.rect(0, 268, W, 42, C.soil));
-    out.push(S.rect(0, 274, W, 36, C.soil2));
-    for (var g = 0; g < 20; g++) {
-      var gx = 4 + g * 14.4 + ((g * 7) % 5), gh = 4 + ((g * 5) % 4);
-      out.push(S.poly(g % 2 ? C.leaf : C.vine, [gx - 3, 269, gx, 269 - gh, gx + 3, 269]));
+      var x = (i * 67 + t * sp + Math.sin(t / 90 + i) * 6) % (W + 20) - 10;
+      var y = 104 + ((i * 53) % 150) + Math.sin(t / 70 + i * 2) * 5;
+      var on = kit.clamp(0.4 + 0.45 * Math.sin(t / 26 + i * 1.7), 0, 1);
+      out.push(S.glow(x, y, 3 + d * 2.2, C.fly, on * (dark ? 0.8 : 0.6)));
+      if (dark && on > 0.3) out.push(S.circle(x, y, 0.5 + d * 0.25, "#f6ffc4"));
     }
   }
   function stalk(out, s, i, lane, dy) {
@@ -281,15 +279,21 @@ function game(ctx) {
     var by = slotY(n - 1) + dy - 6;
     if (n >= 3) {
       var r = 3.4 * E.back(Math.min(1, age / 18));
+      out.push(S.glow(cx, by, 15 + n * 2 + Math.sin(s.t / 11 + i) * 3, C.bloom, dark ? 0.6 : 0.75));
       for (var p = 0; p < 5; p++) out.push(S.circle(cx + Math.cos(p * 1.2566 + s.t / 60) * r * 1.5, by + Math.sin(p * 1.2566 + s.t / 60) * r * 1.5, r, C.bloom));
       out.push(S.circle(cx, by, r * 0.9, C.bloom2));
     } else out.push(S.circle(cx, by, 3, C.leaf2));
   }
+  // An empty place: frosted, so the painting shows through.
+  function slot(out, x, y) {
+    out.push(S.rect(x, y, CW, CH, dark ? "#ffffff38" : "#ffffffb0", 6.7));
+    out.push(S.rect(x + 1.5, y + 1.5, CW - 3, CH - 3, dark ? "#0c1a14b8" : "#f3f8ecb0", 5.5));
+  }
   function laneCards(out, s, i, lane, dy, lit) {
     var x = laneX(i), n = lane.length;
     if (!n) {
-      face(out, null, x, slotY(0), {});
-      out.push(S.text(x + CW / 2, slotY(0) + CH / 2, "any card", "muted", 8));
+      slot(out, x, slotY(0));
+      out.push(S.text(x + CW / 2, slotY(0) + CH / 2, "any card", dark ? "#cfe0d2" : "#33503a", 8));
       return;
     }
     for (var j = 0; j < n - 1; j++) {
@@ -300,7 +304,12 @@ function game(ctx) {
   }
   function ghosts(out, s) {
     s.ghosts.forEach(function (g) {
-      var age = s.t - g.at, n = g.cards.length, x = laneX(g.lane);
+      var age = s.t - g.at, n = g.cards.length, x = laneX(g.lane), fade = 1 - age / g.life;
+      if (g.k === 2) out.push(S.glow(x + CW / 2, 230, 60, C.bad, fade * 0.6));
+      else if (n >= 3) {
+        out.push(S.glow(x + CW / 2, 250 - age * 3.4, 46 + n * 5, C.bloom, fade * 0.9));
+        out.push(S.glow(x + CW / 2, 268, 34 + age * 2.4, C.bloom2, fade * 0.85));
+      }
       for (var j = 0; j < n; j++) {
         if (g.k === 1) {
           var t = kit.clamp((age - (n - 1 - j) * 3) / (g.life - n * 3), 0, 1);
@@ -338,6 +347,8 @@ function game(ctx) {
   function panel(out, s) {
     var cx = 226, pulse = 1 + 0.5 * Math.max(0, 1 - (s.t - s.sAt) / 18);
     out.push(S.rect(182, 16, 88, 74, dark ? "#00000040" : "#ffffff70", 8));
+    if (s.streak > 1) out.push(S.glow(cx, 41, 20 + s.streak * 4 + Math.sin(s.t / 13) * 2, C.bloom, 0.12 * s.streak));
+    if (pulse > 1) out.push(S.glow(cx, 41, 30 + pulse * 20, s.streak > 1 ? C.bloom2 : C.bad, (pulse - 1) * 1.6));
     out.push(S.text(cx, 25, "STREAK", "muted", 7.5));
     out.push(S.text(cx, 41, "x" + s.streak, s.streak > 1 ? "a2" : "fg", 20 * pulse));
     for (var i = 0; i < MAXS; i++) leaf(out, cx - 28 + i * 12.5, 58, 9, -0.9, i < s.streak ? C.leaf2 : dark ? "#2d4234" : "#b9cfb6");
@@ -349,13 +360,12 @@ function game(ctx) {
   }
   function deckPile(out, s, x) {
     var n = s.deck.length, layers = Math.min(4, Math.ceil(n / 13));
-    if (!n) { face(out, null, x, TY, {}); return; }
+    if (!n) { slot(out, x, TY); return; }
     for (var i = layers - 1; i > 0; i--) out.push(S.rect(x + i * 1.6, TY + i * 1.6, CW, CH, dark ? "#cfcabd" : "#d8d3c6", 6.7));
     var lit = s.phase === "ready" && Math.floor(s.t / 24) % 2 === 0;
     face(out, { rank: 1, suit: "spades" }, x, TY, { down: true, back: C.back, lit: lit });
-    leaf(out, x + CW / 2, TY + 30, 16, -2.2, "#ffffff40");
-    leaf(out, x + CW / 2, TY + 30, 16, -0.94, "#ffffff40");
-    out.push(S.text(x + CW / 2, TY + 50, n, "#ffffff", 14));
+    out.push(S.image("back", x, TY, CW, CH));
+    out.push(S.text(x + CW / 2, TY + 51.5, n, "#ffffff", 13));
   }
   function menu(out, s) {
     out.push(S.text(W / 2, 22, "Tall Stalks", "fg", 19));
@@ -374,11 +384,54 @@ function game(ctx) {
   }
   function endCard(out, s) {
     var t = Math.min(1, (130 - s.wait) / 16), y = 112 - (1 - E.back(t)) * 30;
+    if (s.stars) out.push(S.glow(W / 2, y + 40, 150 + Math.sin(s.t / 12) * 8, C.bloom, 0.55 * t));
     out.push(S.rect(34, y - 2, 212, 84, s.stars ? C.bloom : C.bad, 12));
     out.push(S.rect(36, y, 208, 80, "card", 10));
     out.push(S.text(W / 2, y + 17, s.stars ? "Harvest home!" : "Not quite enough", "fg", 14));
     for (var q = 0; q < 3; q++) star(out, W / 2 - 26 + q * 26, y + 41, q < s.stars ? 10 + Math.sin(s.t / 9 + q) : 9, q < s.stars ? C.bloom : dark ? "#2d4234" : "#c8d6c5");
     out.push(S.text(W / 2, y + 65, s.score + " of " + s.target + " · best streak x" + s.peak, "muted", 9));
+  }
+
+  // ---- the bot: a careful gardener. It counts the cards left, as a player may, and never looks at their order ----
+  function above(s, r) {
+    var n = 0;
+    for (var k = 0; k < s.deck.length; k++) if (s.deck[k].rank > r) n++;
+    return s.deck.length ? n / s.deck.length : 0;
+  }
+  // What it would do now: { h: stalk to harvest }, { p: stalk to place on } or {} to flip.
+  function think(s) {
+    var L = s.lanes, i, l, n, best = -1, bv = -1e9, v;
+    if (s.phase === "ready") {
+      var r = risk(s), lim = [0.3, 0.25, 0.2];
+      // Short harvests first, to raise the streak; after that a stalk comes in when the next flip looks dangerous.
+      for (i = 0; i < 3; i++) {
+        l = L[i]; n = l.length;
+        if (n >= 3 && (s.streak < 3 || r > lim[Math.min(n, 5) - 3] || above(s, tip(l).rank) < 0.15) && worth(l) > bv) { bv = worth(l); best = i; }
+      }
+      if (best >= 0) return { h: best };
+      // With no streak to lose, clear a short stalk that hardly anything can grow.
+      if (s.streak < 2) for (i = 0; i < 3; i++) { l = L[i]; if (l.length && l.length < 3 && above(s, tip(l).rank) < 0.12) return { h: i }; }
+      return {};
+    }
+    var any = anyFit(s), c = s.hold;
+    for (i = 0; i < 3; i++) {
+      l = L[i]; n = l.length;
+      if (!any) v = -worth(l) - n;
+      else if (!fits(l, c)) continue;
+      else if (!n) v = -4 - c.rank / 2;
+      else v = tip(l).rank - c.rank + (tip(l).suit === c.suit ? 1.5 : 0);
+      if (v > bv) { bv = v; best = i; }
+    }
+    return { p: best };
+  }
+  function bot(s) {
+    if (s.mode === "menu") return kit.bot.pulse(s, { a: true });
+    if (s.phase !== "ready" && s.phase !== "hold") { s.botW = 16; return {}; }
+    if (s.botW > 0) { s.botW--; return {}; }
+    var d = think(s), to = d.h !== undefined ? d.h : d.p !== undefined ? d.p : s.cur;
+    if (to !== s.cur) { s.botW = 8; return (to - s.cur + 3) % 3 === 1 ? { right: true } : { left: true }; }
+    s.botW = 14;
+    return d.h !== undefined ? { up: true } : { a: true };
   }
 
   return {
@@ -461,13 +514,14 @@ function game(ctx) {
       }
       return s;
     },
+    bot: bot,
     draw: function (s) {
       var out = [], i;
       scene(out, s);
       if (s.mode === "menu") { menu(out, s); return kit.fx.draw(s, out); }
       var hold = s.phase === "hold", fit = hold && anyFit(s);
-      out.push(S.text(12, 7, "Plot " + (s.plot + 1) + " · " + NAMES[s.plot], "muted", 7.5, "left"));
-      out.push(S.text(270, 7, s.met ? "Target " + s.target + " reached" : "Target " + s.target, s.met ? "a1" : "muted", 7.5, "right"));
+      out.push(S.text(12, 7, "Plot " + (s.plot + 1) + " · " + NAMES[s.plot], C.note, 7.5, "left"));
+      out.push(S.text(270, 7, s.met ? "Target " + s.target + " reached" : "Target " + s.target, s.met ? C.fit : C.note, 7.5, "right"));
       for (i = 0; i < 3; i++) stalk(out, s, i, s.lanes[i], i === s.dl ? T.at(s, "drop", 0) : 0);
       for (i = 0; i < 3; i++) laneCards(out, s, i, s.lanes[i], i === s.dl ? T.at(s, "drop", 0) : 0, false);
       // Where the card in hand may go: an arrow on a stalk it fits, a cross on one it would snap.
@@ -503,7 +557,9 @@ function game(ctx) {
         out.push(S.rect(fx + 2, TY + 4, w, CH, C.shade, 7));
         var turned = K.draw(s.hold, fx, fy, w, CH, { down: f < 0.5, back: C.back });
         for (i = 0; i < turned.length; i++) out.push(turned[i]);
+        if (f < 0.5) out.push(S.image("back", fx, fy, w, CH));
       } else if (hold) {
+        out.push(S.glow(HX + CW / 2, TY + CH / 2, 58 + Math.sin(s.t / 14) * 3, fit ? C.lamp : C.bad, dark ? 0.5 : 0.7));
         face(out, s.hold, HX, TY + Math.sin(s.t / 14) * 1.5, { lit: true });
       } else if (s.phase === "fly" && s.fly) {
         var g = T.at(s, "fly"), to = slotY(s.fly.n);

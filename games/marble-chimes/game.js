@@ -7,15 +7,17 @@
 // move) stepped by kit.balls.step with bounce, drag, the table's bounds and boxes for cushions, and gravity on the
 // tilted tables. The dotted line is the same step run ahead on a copy. Also kit.fx, kit.sfx (pitch follows the speed
 // of a hit), kit.music, kit.tween, kit.ui (the table picker and the panels) and state.save (stars per table).
+// The table and the pieces are pictures (art/, drawn from artwork/marble-chimes/); the light of a ringing bell is a
+// glow on top. The bot at the end plays a proven three-star line for every table: it is the demo.
 function game(ctx) {
-  var kit = ctx.kit, B = kit.balls, FX = kit.fx, TW = kit.tween, UI = kit.ui, clamp = kit.clamp;
-  var light = ctx && ctx.mode === "light";
+  var kit = ctx.kit, B = kit.balls, FX = kit.fx, TW = kit.tween, UI = kit.ui, SH = kit.shape, clamp = kit.clamp;
+  var light = ctx && ctx.mode === "light", ART = light ? "table-light" : "table-dark";
   var W = 280, H = 330, OX = 12, OY = 40, FW = 256, FH = 264;
   var FIELD = { x: OX, y: OY, w: FW, h: FH };
   var R = 7, VMIN = 120, VMAX = 560, RAD = Math.PI / 180;
   var C = light
-    ? { bg: "#efe9dd", rail: "#a9794a", railHi: "#c99a68", edge: "#7d9c8a", felt: "#cfe6d8", glow: "#e2f3e8", wall: "#8f6840", wallHi: "#c59b6b", brass: "#c58a16", brassD: "#74500c", lit: "#ffd24a", spring: "#e2533f", springHi: "#ffb3a3", stone: "#7d8a97", stoneHi: "#b9c4cf", pit: "#1c2a26", marble: "#ffffff", swirl: "#2f8fd8", rim: "#27343c", dot: "#1f2f38", spark: "#d9780f", gold: "#e0a100", shade: "#0b1a14" }
-    : { bg: "#0d1114", rail: "#5b3d27", railHi: "#7c5737", edge: "#0a1a20", felt: "#15323c", glow: "#1b3f4b", wall: "#8c6a47", wallHi: "#b9925f", brass: "#d9a441", brassD: "#7a5518", lit: "#ffe9a0", spring: "#ff7a66", springHi: "#ffc4b8", stone: "#93a1af", stoneHi: "#c8d3de", pit: "#04090b", marble: "#f3f9ff", swirl: "#55c2ff", rim: "#0a1a20", dot: "#ffffff", spark: "#ffd27a", gold: "#ffc84a", shade: "#000000" };
+    ? { bg: "#efe9dd", rail: "#a9794a", railHi: "#c99a68", edge: "#7d9c8a", felt: "#cfe6d8", glow: "#e2f3e8", wall: "#9a6f44", wallHi: "#d2a676", wallD: "#5e4023", lamp: "#ffffff", flare: "#fff3c0", deep: "#7fc4f2", brass: "#c58a16", brassD: "#74500c", lit: "#ffd24a", spring: "#e2533f", springHi: "#ffb3a3", stone: "#7d8a97", stoneHi: "#b9c4cf", pit: "#1c2a26", marble: "#ffffff", swirl: "#2f8fd8", rim: "#27343c", dot: "#1f2f38", spark: "#d9780f", gold: "#e0a100", shade: "#0b1a14" }
+    : { bg: "#0d1114", rail: "#5b3d27", railHi: "#7c5737", edge: "#0a1a20", felt: "#15323c", glow: "#1b3f4b", wall: "#7b5837", wallHi: "#b88d5c", wallD: "#3a2515", lamp: "#bfeff5", flare: "#fff6cf", deep: "#1f86d6", brass: "#d9a441", brassD: "#7a5518", lit: "#ffe9a0", spring: "#ff7a66", springHi: "#ffc4b8", stone: "#93a1af", stoneHi: "#c8d3de", pit: "#04090b", marble: "#f3f9ff", swirl: "#55c2ff", rim: "#0a1a20", dot: "#ffffff", spark: "#ffd27a", gold: "#ffc84a", shade: "#000000" };
   var NOTES = [1, 1.125, 1.26, 1.5, 1.68, 2];
   var ALPHA = ["f0", "d8", "c0", "a8", "90", "78", "60", "48"];
   var TUNE = ["F#4 A4 B4:2 A4 F#4 E4:2 D4 E4 F#4 A4 E4:4 F#4 A4 D5:2 B4 A4 F#4:2 E4 D4 E4 F#4 D4:4", "D3:4 B2:4 G2:4 A2:4 D3:4 B2:4 G2:2 A2:2 D3:4"];
@@ -463,22 +465,25 @@ function game(ctx) {
       else out.push(["circle", x + (i - 1) * gap, y, r * 0.32, off]);
     }
   }
+  // One of the eight pieces of the picture "bits", 40 units a side, drawn round x, y.
+  function bit(out, i, x, y, kx, ky, a) {
+    ky = ky || kx;
+    out.push(SH.image("bits", x - 20 * kx, y - 20 * ky, 40 * kx, 40 * ky, a, { x: (i % 4) * 128, y: i > 3 ? 128 : 0, w: 128, h: 128 }));
+  }
   function table(out, s) {
-    out.push(["rect", OX - 9, OY - 9, FW + 18, FH + 18, C.rail, 11], ["rect", OX - 7, OY - 7, FW + 14, FH + 12, C.railHi, 9], ["rect", OX - 5, OY - 4, FW + 10, FH + 9, C.rail, 7]);
-    out.push(["rect", OX - 1.5, OY - 1.5, FW + 3, FH + 3, C.edge, 3], ["rect", OX, OY, FW, FH, C.felt, 2]);
-    out.push(["rect", OX + 5, OY + 5, FW - 10, FH - 10, C.glow + "50", 6], ["rect", OX + 16, OY + 16, FW - 32, FH - 32, C.glow + "40", 12]);
-    for (var i = 0; i < 5; i++) out.push(["circle", OX + 28 + i * 50, OY - 5.5, 1.3, C.railHi], ["circle", OX + 28 + i * 50, OY + FH + 5.5, 1.3, C.railHi]);
+    out.push(["rect", OX - 9, OY - 9, FW + 18, FH + 18, C.rail, 11], ["rect", OX, OY, FW, FH, C.felt, 2], SH.image(ART, 0, OY - 12, 280, 288));
+    // A tilted table is darker downhill; a table warms up as its bells ring.
+    if (s.g) out.push(SH.grad(OX, OY, FW, FH, C.lamp + "1c", C.shade + (light ? "38" : "70"), 2));
+    if (s.rung) out.push(SH.glow(OX + FW / 2, OY + FH / 2, 170, C.lit, (light ? 0.18 : 0.16) * (s.rung / s.bells) + (s.done > 0 ? s.done / 140 : 0)));
   }
   function marble(out, x, y, k, s) {
-    var sq = s.sq > 0.02 ? s.sq : 0, ca = Math.cos(s.sa || 0), sa = Math.sin(s.sa || 0), ra = R * k * (1 - 0.4 * sq), rb = R * k * (1 + 0.28 * sq);
-    out.push(["circle", x + 2, y + 3, R * k, C.shade + "55"]);
-    var rimP = ["poly", C.rim], body = ["poly", C.marble];
-    for (var i = 0; i < 14; i++) {
-      var a = (i * Math.PI) / 7, ex = Math.cos(a), ey = Math.sin(a);
-      rimP.push(x + ex * (ra + 1) * ca - ey * (rb + 1) * sa, y + ex * (ra + 1) * sa + ey * (rb + 1) * ca);
-      body.push(x + ex * ra * ca - ey * rb * sa, y + ex * ra * sa + ey * rb * ca);
-    }
-    out.push(rimP, body, ["circle", x + 1.2 * k, y + 1.4 * k, 3.6 * k, C.swirl], ["circle", x + 2.2 * k, y + 0.4 * k, 1.8 * k, C.marble + "cc"], ["circle", x - 2.4 * k, y - 2.6 * k, 1.7 * k, "#ffffff"]);
+    var sq = s.sq > 0.02 ? s.sq : 0, ca = Math.cos(s.sa || 0), sa = Math.sin(s.sa || 0), ra = k * (1 - 0.4 * sq), rb = k * (1 + 0.28 * sq);
+    var kx = ra * ca * ca + rb * sa * sa, ky = ra * sa * sa + rb * ca * ca, ph = (x + y) * 0.13, ux = Math.cos(ph) * 2.3, uy = Math.sin(ph * 0.7) * 2.3;
+    out.push(SH.glow(x + 2.5 * k, y + 3.5 * k, 15 * k, C.swirl, light ? 0.3 : 0.4));
+    bit(out, 4, x, y, kx, ky);
+    // The coloured twist inside the glass turns as the marble rolls.
+    out.push(["circle", x + ux * kx, y + uy * ky, 3 * k, C.swirl], ["circle", x - ux * 0.9 * kx, y - uy * 0.9 * ky, 1.9 * k, C.deep], ["circle", x + ux * 1.2 * kx, y + uy * 1.2 * ky, 1.3 * k, "#ffffffc0"]);
+    bit(out, 5, x, y, kx, ky);
   }
   function things(out, s) {
     var k = TW.at(s, "in", 1), i, b, t = s.t;
@@ -487,17 +492,14 @@ function game(ctx) {
       out.push(["line", cx - 7, cy - 4, cx, cy + 3, C.dot + "30", 2], ["line", cx + 7, cy - 4, cx, cy + 3, C.dot + "30", 2]);
     }
     s.pits.forEach(function (p) {
-      out.push(["circle", p.x, p.y, p.r + 2.5, C.edge], ["circle", p.x, p.y, p.r, C.pit], ["circle", p.x + 1.5, p.y + 2, p.r - 3, C.shade + "66"]);
+      out.push(["circle", p.x, p.y, p.r, C.pit]);
+      bit(out, 6, p.x, p.y, p.r / 11);
     });
     s.boxes.forEach(function (q) {
-      out.push(["rect", q.x + 2, q.y + 3, q.w, q.h, C.shade + "50", 3]);
+      out.push(["rect", q.x + 2, q.y + 3.5, q.w, q.h, C.shade + "40", 4], ["rect", q.x + 1, q.y + 2, q.w, q.h, C.shade + "50", 3]);
     });
-    for (i = 1; i < s.balls.length; i++) {
-      b = s.balls[i];
-      out.push(["circle", b.x + 2, b.y + 3, b.r * k, C.shade + "50"]);
-    }
     s.boxes.forEach(function (q) {
-      out.push(["rect", q.x, q.y, q.w, q.h, C.wall, 3], ["rect", q.x + 1.5, q.y + 1.5, q.w - 3, Math.min(3, q.h - 3), C.wallHi, 1.5]);
+      out.push(["rect", q.x, q.y, q.w, q.h, C.wallD, 3], SH.grad(q.x + 0.7, q.y + 0.7, q.w - 1.4, q.h - 2, C.wallHi, C.wall, 2.4), ["rect", q.x + 2, q.y + 1.6, q.w - 4, 1.3, C.lamp + "70", 0.6]);
     });
     for (i = 1; i < s.balls.length; i++) {
       b = s.balls[i];
@@ -505,21 +507,20 @@ function game(ctx) {
       if (b.k === 1) {
         var wob = z ? Math.sin(z * 1.3) * z * 0.05 : 0, r = b.r * k;
         if (b.lit) {
-          out.push(["circle", b.x, b.y, r + 4.5 + Math.sin(t * 0.12 + i) * 1, C.lit + "44"]);
+          // Light on the felt: a steady pool that breathes, and a flare that fades after the strike.
+          out.push(SH.glow(b.x, b.y, 30 + Math.sin(t * 0.09 + i) * 3, C.lit, light ? 0.5 : 0.34));
+          if (z) out.push(SH.glow(b.x, b.y, 26 + z * 1.3, C.flare, z / 40));
           for (var q = 0; q < 6; q++) {
             var an = (q * Math.PI) / 3 + t * 0.02;
-            out.push(["line", b.x + Math.cos(an) * (r + 2), b.y + Math.sin(an) * (r + 2), b.x + Math.cos(an) * (r + 5.5), b.y + Math.sin(an) * (r + 5.5), C.gold, 1.6]);
+            out.push(["line", b.x + Math.cos(an) * (r + 2.5), b.y + Math.sin(an) * (r + 2.5), b.x + Math.cos(an) * (r + 6), b.y + Math.sin(an) * (r + 6), C.gold, 1.6]);
           }
           if (z > 4) ring(out, b.x, b.y, r + (34 - z) * 0.9, C.lit + ALPHA[Math.min(7, Math.floor((34 - z) / 4))], 1.5);
         }
-        out.push(["circle", b.x + wob, b.y, r, C.brassD], ["circle", b.x + wob, b.y, r - 1.6, b.lit ? C.lit : C.brass], ["circle", b.x + wob - 1.5, b.y - 1.5, r - 4.5, b.lit ? "#ffffff" : C.lit + "88"]);
-        if (!b.lit) out.push(["circle", b.x + wob * 2, b.y, 2.4, C.brassD]);
+        bit(out, b.lit ? 1 : 0, b.x + wob * 2, b.y, k * (1 + (b.lit ? z * 0.004 : 0)));
       } else if (b.k === 2) {
-        var grow = 1 + z * 0.025;
-        out.push(["circle", b.x, b.y, b.r * k * grow, C.spring], ["circle", b.x, b.y, 6.2 * k * grow, C.springHi], ["circle", b.x, b.y, 3.6 * k, C.spring], ["circle", b.x, b.y, 1.5 * k, "#ffffff"]);
-      } else {
-        out.push(["circle", b.x, b.y, b.r, C.rim], ["circle", b.x, b.y, b.r - 1.2, C.stone], ["circle", b.x - 2, b.y - 2.4, b.r - 5, C.stoneHi], ["circle", b.x + 2.5, b.y + 3, 1.5, C.rim + "66"]);
-      }
+        if (z) out.push(SH.glow(b.x, b.y, 18 + z, C.spring, z / 16));
+        bit(out, 2, b.x, b.y, k * (1 + z * 0.025));
+      } else bit(out, 3, b.x, b.y, 1);
     }
   }
   function hud(out, s) {
@@ -565,7 +566,10 @@ function game(ctx) {
     if (won) {
       for (i = 0; i < 3; i++) {
         var age = s.ct - (22 + i * 15);
-        if (i < s.got && age >= 0) star(out, 104 + i * 36, 148, 13 * (age < 8 ? kit.ease.back(age / 8) : 1), C.gold);
+        if (i < s.got && age >= 0) {
+          out.push(SH.glow(104 + i * 36, 148, 24, C.gold, Math.min(0.5, age / 16)));
+          bit(out, 7, 104 + i * 36, 148, age < 8 ? kit.ease.back(age / 8) : 1);
+        }
         else ring(out, 104 + i * 36, 148, 6, "muted", 1.2);
       }
       out.push(["text", 140, 178, s.used + (s.used === 1 ? " shot" : " shots") + ". Three stars: " + L.par + " or fewer", "muted", 8.5]);
@@ -576,12 +580,11 @@ function game(ctx) {
   }
   function menuUi(out, s) {
     var k = TW.at(s, "menu", 1), i;
-    out.push(["rect", 10, 8, W - 20, H - 16, C.rail, 12], ["rect", 13, 11, W - 26, H - 24, C.railHi, 10], ["rect", 16, 15, W - 32, H - 30, C.felt, 8], ["circle", 140, 150, 120, C.glow + "70"]);
+    out.push(["rect", 4, 6, W - 8, H - 12, C.rail, 12], ["rect", 13, 16, W - 26, H - 32, C.felt, 4], SH.image(ART, 0, 3, 280, 324), SH.glow(140, 60, 120, C.lamp, light ? 0.5 : 0.16));
     out.push(["text", 140, 42 - (1 - k) * 10, "Marble Chimes", C.dot, 20], ["text", 140, 62, "Ring every bell. Fewer shots, more stars.", C.dot + "c0", 8.5]);
     for (i = 0; i < 5; i++) {
       var bx = 76 + i * 32, by = 84 + Math.sin(s.t * 0.05 + i) * 1.5;
-      out.push(["circle", bx + 1.5, by + 2.5, 7, C.shade + "50"], ["circle", bx, by, 7, C.brassD], ["circle", bx, by, 5.5, i < 3 ? C.lit : C.brass], ["circle", bx - 1.2, by - 1.2, 2.4, i < 3 ? "#ffffff" : C.lit + "88"]);
-      if (i >= 3) out.push(["circle", bx, by, 2, C.brassD]);
+      bit(out, i < 3 ? 1 : 0, bx, by, 0.85);
     }
     UI.buttons(MBOX, null, s.pick).forEach(function (q) { out.push(q); });
     MBOX.forEach(function (b, j) {
@@ -603,7 +606,7 @@ function game(ctx) {
     }
     table(out, s);
     things(out, s);
-    for (i = 0; i < s.trail.length; i += 2) out.push(["circle", s.trail[i], s.trail[i + 1], 1.5 + i * 0.22, C.swirl + ALPHA[7 - Math.min(7, Math.floor(i / 2.4))]]);
+    for (i = 0; i < s.trail.length; i += 2) out.push(SH.glow(s.trail[i], s.trail[i + 1], 4 + i * 0.45, C.swirl, 0.12 + i * 0.03));
     var m = s.balls[0], age = s.t - s.t0;
     if (s.mode === "aim") aimUi(out, s);
     marble(out, m.x, m.y, s.mode === "sink" ? Math.max(0.05, s.sk / 26) : TW.at(s, "back", 1) * Math.min(1, TW.at(s, "in", 1) + 0.2), s);
@@ -612,11 +615,31 @@ function game(ctx) {
     if (s.mode === "clear" || s.mode === "fail") panelUi(out, s);
     if (s.mode === "win") {
       var k = TW.at(s, "win", 1);
-      out.push(["rect", 0, 0, W, H, "#00000070"], ["text", 140, 84, "Every bell rings!", "#ffffff", 20 * k]);
+      out.push(["rect", 0, 0, W, H, "#00000070"], SH.glow(140, 92, 130, C.gold, 0.3 + 0.08 * Math.sin(s.t * 0.1)), ["text", 140, 84, "Every bell rings!", "#ffffff", 20 * k]);
       star(out, 96, 110, 9, C.gold);
       out.push(["text", 110, 111, s.stars + " of " + N * 3 + " stars", "#ffffff", 13, "left"]);
     }
     return FX.draw(s, out);
+  }
+  // The demo: a proven three-star line for every table, as [angle, power] pairs, played with the same keys as a
+  // person: turn, set the power, wait a beat, shoot.
+  var PLAN = [[-90, 6], [-150, 12], [-149, 12, -147, 3], [-41, 3, 42, 18], [-144, 6, -130, 12], [-92, 20, -105, 20], [-88, 18, -126, 18], [80, 20, -154, 15, -159, 20], [-45, 15, -114, 15, 1, 3], [-157, 15, 60, 18, -135, 15]];
+  function bot(s) {
+    var w = {};
+    if (s.mode === "menu" || s.mode === "clear" || s.mode === "fail") return kit.bot.pulse(s, { a: true });
+    if (s.mode !== "aim") return w;
+    var p = PLAN[s.lv], i = 2 * Math.min(s.used, p.length / 2 - 1), d = ((p[i] - s.ang + 540) % 360) - 180, id = s.lv * 9 + s.used;
+    if (s.botId !== id) {
+      s.botId = id;
+      s.botW = 0;
+    }
+    s.botW++;
+    if (s.botW < 24) return w;
+    if (d) w[d > 0 ? "right" : "left"] = true;
+    else if (s.pw !== p[i + 1]) w[p[i + 1] > s.pw ? "up" : "down"] = true;
+    else if (s.botW > 44) w.a = true;
+    if (w.left || w.right || w.up || w.down) s.botW = 25;
+    return w;
   }
   return {
     width: W,
@@ -628,5 +651,6 @@ function game(ctx) {
     start: start,
     step: step,
     draw: draw,
+    bot: bot,
   };
 }

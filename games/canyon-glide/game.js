@@ -458,6 +458,26 @@ function game(ctx) {
     rect(183, 408, s.focus * 0.86, 7, "#55f6ff", 3);
     return a;
   }
+  // The demo pilot: it flies for the middle of each ring (the cyan one at a fork), lets go of the stick in time to
+  // glide onto it, and slows time only when a ring is too far to reach at full speed.
+  function bot(s) {
+    const g = s.gates[s.index];
+    if (!g) return {};
+    const blue = g.bonus !== null,
+      tx = blue ? g.bonus : g.x,
+      ty = blue ? 6.4 - g.y : g.y;
+    const ex = tx - s.px - s.vx * 3.17,
+      ey = ty - s.py - s.vy * 2.85;
+    const left = s.z / (0.255 + s.index * 0.0039),
+      need = max(abs(tx - s.px) / 0.139, abs(ty - s.py) / 0.106) + 8;
+    return {
+      left: ex < -0.08,
+      right: ex > 0.08,
+      up: ey > 0.08,
+      down: ey < -0.08,
+      a: need > left,
+    };
+  }
   return {
     width: 400,
     height: 440,
@@ -467,5 +487,6 @@ function game(ctx) {
     start,
     step,
     draw,
+    bot,
   };
 }

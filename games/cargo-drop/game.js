@@ -185,6 +185,114 @@ function game(ctx) {
     out.push(["text", px, 142, String(s.level), INK, 14, "left"]);
     return out;
   }
+  // The demo docker. For each new load it tries every turn and column it can still reach at a person's tapping pace,
+  // lets the load drop there, does the same for the load that comes next, and keeps the spot that leaves the hold
+  // lowest, flattest and with the fewest covered gaps. Then it taps the load into place and lowers it. A hold this
+  // small never fills under a careful hand, so after nine minutes (BOT_SHIFT steps) it takes its hands off the
+  // controls and lets the loads pile up, and the demo ends.
+  var BOT_SHIFT = 32400;
+  var BOT_TAP = 6; // a tap: three steps down, three steps up
+  var FULL = (1 << COLS) - 1;
+  var TURNS = LOADS.map(function (l, kind) {
+    var seen = [];
+    return [0, 1, 2, 3].map(function (t) {
+      var cells = shape(kind, t);
+      var key = cells.map(function (c) { return c[0] + c[1] * 4; }).sort().join();
+      var twin = seen.indexOf(key) >= 0;
+      seen.push(key);
+      return { cells: cells, twin: twin };
+    });
+  });
+  // The hold as one number a row (a bit for each crate), which is quick to try things on.
+  function botFits(m, cells, x, y) {
+    for (var i = 0; i < cells.length; i++) {
+      var cx = x + cells[i][0];
+      var cy = y + cells[i][1];
+      if (cx < 0 || cx >= COLS || cy >= ROWS) return false;
+      if (cy >= 0 && (m[cy] >> cx) & 1) return false;
+    }
+    return true;
+  }
+  // Every place a load can be brought to from (x0, y0, turn0) while it sinks a row every `pace` steps.
+  function botSpots(m, kind, x0, y0, turn0, fall, pace) {
+    var spots = [];
+    for (var t = 0; t < 4; t++) {
+      if (TURNS[kind][t].twin) continue;
+      var cells = TURNS[kind][t].cells;
+      var turns = (t - turn0 + 4) % 4;
+      for (var x = 0; x < COLS; x++) {
+        var taps = Math.max(turns, Math.abs(x - x0));
+        var ok = true;
+        var y = y0;
+        for (var k = 0; ok && k <= taps; k++) {
+          y = y0 + Math.floor((k * BOT_TAP + fall) / pace);
+          var at = x0 + (x > x0 ? 1 : -1) * Math.min(k, Math.abs(x - x0));
+          ok = botFits(m, k >= turns ? cells : TURNS[kind][(turn0 + k) % 4].cells, at, y) || (k < taps && botFits(m, cells, at, y));
+        }
+        if (!ok) continue;
+        while (botFits(m, cells, x, y + 1)) y++;
+        var rows = m.slice();
+        var out = false;
+        for (var i = 0; i < cells.length; i++) {
+          if (y + cells[i][1] < 0) out = true;
+          else rows[y + cells[i][1]] |= 1 << (x + cells[i][0]);
+        }
+        if (out) continue;
+        var kept = rows.filter(function (r) { return r !== FULL; });
+        var done = ROWS - kept.length;
+        while (kept.length < ROWS) kept.unshift(0);
+        spots.push({ t: t, x: x, m: kept, v: done * 0.76 + botWorth(kept) - taps * 0.002 });
+      }
+    }
+    return spots;
+  }
+  function botWorth(m) {
+    var total = 0;
+    var gaps = 0;
+    var bumps = 0;
+    var before = -1;
+    var tallest = 0;
+    for (var x = 0; x < COLS; x++) {
+      var h = 0;
+      for (var y = 0; y < ROWS; y++) {
+        if ((m[y] >> x) & 1) {
+          if (!h) h = ROWS - y;
+        } else if (h) gaps++;
+      }
+      total += h;
+      if (before >= 0) bumps += Math.abs(h - before);
+      before = h;
+      if (h > tallest) tallest = h;
+    }
+    return -total * 0.51 - gaps * 1.1 - bumps * 0.18 - Math.max(0, tallest - 7) * 2;
+  }
+  function botPlan(s) {
+    var m = s.hold.map(function (row) { return row.reduce(function (n, v, x) { return v >= 0 ? n | (1 << x) : n; }, 0); });
+    var spots = botSpots(m, s.kind, s.x, s.y, s.turn, s.fall, pace(s)).sort(function (a, b) { return b.v - a.v; });
+    var best = null;
+    var w = Math.max.apply(null, TURNS[s.next][0].cells.map(function (c) { return c[0]; })) + 1;
+    spots.slice(0, 4).forEach(function (a) {
+      var v = -1e6;
+      botSpots(a.m, s.next, Math.floor((COLS - w) / 2), 0, 0, 0, pace(s)).forEach(function (b) { v = Math.max(v, b.v); });
+      a.v = v + (a.v - botWorth(a.m));
+      if (!best || a.v > best.v) best = a;
+    });
+    return best ? [best.t, best.x] : [s.turn, s.x];
+  }
+  function bot(s) {
+    s.botN = (s.botN || 0) + 1;
+    if (s.botN > BOT_SHIFT || s.flashT > 0) return {};
+    // A new load, or one that sank a row before it was in place: look again from where it hangs now.
+    var placed = s.botPlan && s.turn === s.botPlan[0] && s.x === s.botPlan[1];
+    if (!s.botPlan || s.y < s.botY || (s.y > s.botY && !placed)) s.botPlan = botPlan(s);
+    s.botY = s.y;
+    var want = {};
+    if (s.turn !== s.botPlan[0]) want.up = true;
+    if (s.x < s.botPlan[1]) want.right = true;
+    if (s.x > s.botPlan[1]) want.left = true;
+    if (!want.up && !want.left && !want.right) return { down: true };
+    return s.botN % BOT_TAP < 3 ? want : {};
+  }
   return {
     width: COLS * C + SIDE,
     height: ROWS * C,
@@ -194,5 +302,6 @@ function game(ctx) {
     start: start,
     step: step,
     draw: draw,
+    bot: bot,
   };
 }

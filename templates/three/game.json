@@ -1,0 +1,46 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "GAME_ID",
+  "name": "GAME_NAME",
+  "summary": "One line about your game, for cards and search results.",
+  "description": "What the game is, in a few sentences.\n\nA blank line starts a new paragraph.",
+  "category": "arcade",
+  "tags": [
+    "3d",
+    "keyboard",
+    "touch"
+  ],
+  "author": {
+    "name": "AUTHOR_NAME",
+    "github": "AUTHOR_GITHUB"
+  },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Pick up as many gems as you can before the clock runs out.",
+    "controls": [
+      {
+        "keys": "Arrow keys or WASD",
+        "does": "Roll the ball"
+      },
+      {
+        "keys": "Tap the board",
+        "does": "Roll to that spot"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "Replace these with your own tips."
+    ]
+  },
+  "theme": "nightfall",
+  "layout": "stacked",
+  "minutes": 1,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "Describe your cover art for people who cannot see it"
+  }
+}

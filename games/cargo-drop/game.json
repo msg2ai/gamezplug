@@ -7,7 +7,7 @@
   "category": "puzzle",
   "tags": ["blocks", "falling", "puzzle", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "instructions": {
     "goal": "Fill rows of the hold from wall to wall to unload them. Keep going until a load no longer fits.",

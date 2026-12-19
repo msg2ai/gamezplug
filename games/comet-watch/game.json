@@ -7,7 +7,7 @@
   "category": "action",
   "tags": ["shooter", "space", "retro", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "license": "MIT",
   "instructions": {
     "goal": "Break up every rock in the field before it reaches the hill. Each cleared field brings a faster wave.",

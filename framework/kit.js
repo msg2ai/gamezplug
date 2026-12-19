@@ -79,6 +79,22 @@
     circle: function (x, y, r, colour) {
       return ["circle", x, y, r, colour];
     },
+    /** A soft light: the colour at its heart fading to nothing at r. `strength` is 0 to 1. */
+    glow: function (x, y, r, colour, strength) {
+      return ["glow", x, y, r, colour, strength === undefined ? 1 : strength];
+    },
+    /** A rect that fades from one colour at the top to another at the bottom. */
+    grad: function (x, y, w, h, top, bottom, radius) {
+      return radius ? ["grad", x, y, w, h, top, bottom, radius] : ["grad", x, y, w, h, top, bottom];
+    },
+    /**
+     * A picture from the game's art folder, by its file name without the ending. `alpha` is 0 to 1. With a `part`
+     * ({ x, y, w, h } in the picture's own pixels) only that piece is drawn: a frame of a sprite sheet.
+     */
+    image: function (name, x, y, w, h, alpha, part) {
+      var out = ["image", String(name), x, y, w, h, alpha === undefined ? 1 : alpha];
+      return part ? out.concat([part.x, part.y, part.w, part.h]) : out;
+    },
     line: function (x1, y1, x2, y2, colour, width) {
       return ["line", x1, y1, x2, y2, colour, width || 1];
     },
@@ -405,6 +421,1045 @@
     tint: tint,
     mix: mix,
     maxFaces: D3_MAX_FACES,
+  });
+
+  // ---- 3D by WebGL: a scene described the way Three.js describes one, as plain data ----
+  //
+  // kit.three is not the Three.js library, and a game never calls WebGL. It borrows that library's words (geometry,
+  // material, mesh, light, camera) and hands the runtime one shape, ["three", x, y, w, h, frame], whose frame holds
+  // numbers, colours and picture names and nothing else. The runtime draws it with WebGL, with shaders of its own:
+  // light worked out for every pixel, shine, pictures on surfaces, fog, a depth buffer and the sun's shadows. Where
+  // there is no WebGL (and for the still frame before Play), kit.three.shapes(view) gives the same scene as flat
+  // "poly" shapes, and the runtime paints those. Axes are those of kit.d3: x to the right, y up, z away from the
+  // camera when its yaw is 0. A face's points go the way a clock's hands do, seen from outside.
+
+  var T_MAX_TRIS = 20000;
+  var T_MAX_MESHES = 500;
+  var T_MAX_POINTS = 65535;
+  var T_MAX_LAMPS = 4;
+  var T_MAX_VIEWS = 2;
+  var T_FLAT = 5000;
+  var T_TOKENS = { fg: 1, muted: 1, a1: 1, a2: 1, bg: 1, ink: 1, card: 1, card2: 1, line: 1 };
+  var T_SUN = norm([-0.45, 0.8, -0.4]);
+
+  function tNum(v, dflt) {
+    v = Number(v);
+    return isFinite(v) ? v : dflt;
+  }
+  function tColour(c, dflt) {
+    return typeof c === "string" && (T_TOKENS[c] === 1 || rgb(c)) ? c : dflt;
+  }
+  function tSize(v, dflt) {
+    return clamp(tNum(v, dflt), 0.0001, 100000);
+  }
+
+  function geo(p, n, uv, i, c) {
+    var r = 0;
+    for (var k = 0; k < p.length; k += 3) r = Math.max(r, p[k] * p[k] + p[k + 1] * p[k + 1] + p[k + 2] * p[k + 2]);
+    return { kind: "geometry", p: p, n: n, uv: uv, i: i, c: c || null, r: Math.sqrt(r) };
+  }
+  /** Collects a geometry's points and triangles; a triangle is turned to face the way its points' normals do. */
+  function geoBuilder() {
+    var p = [], n = [], uv = [], i = [];
+    return {
+      p: p,
+      point: function (x, y, z, nx, ny, nz, u, v) {
+        p.push(x, y, z);
+        n.push(nx, ny, nz);
+        uv.push(u, v);
+        return p.length / 3 - 1;
+      },
+      tri: function (a, b, c) {
+        var ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2];
+        var vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
+        var cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+        if (cx * cx + cy * cy + cz * cz < 1e-18) return;
+        var d = cx * (n[a * 3] + n[b * 3] + n[c * 3]) + cy * (n[a * 3 + 1] + n[b * 3 + 1] + n[c * 3 + 1]) + cz * (n[a * 3 + 2] + n[b * 3 + 2] + n[c * 3 + 2]);
+        if (d < 0) i.push(a, c, b);
+        else i.push(a, b, c);
+      },
+      done: function () {
+        return geo(p, n, uv, i, null);
+      },
+    };
+  }
+  // The same sizes give back the same geometry, so a game may ask for one inside draw and the runtime still keeps
+  // one copy of it on the graphics card.
+  var geoMemo = {};
+  var geoMemoN = 0;
+  function memo(key, make) {
+    if (Object.hasOwn(geoMemo, key)) return geoMemo[key];
+    if (geoMemoN >= 256) {
+      geoMemo = {};
+      geoMemoN = 0;
+    }
+    geoMemoN++;
+    return (geoMemo[key] = make());
+  }
+  /** A flat rectangle facing along n, its picture upright along v: `dist` from the centre, hu by hv half sizes. */
+  function quad(b, n, v, dist, hu, hv, cols, rows) {
+    var u = cross(n, v);
+    var first = b.p.length / 3;
+    for (var r = 0; r <= rows; r++) {
+      for (var c = 0; c <= cols; c++) {
+        var s = (c / cols) * 2 - 1, t = (r / rows) * 2 - 1;
+        b.point(n[0] * dist + u[0] * hu * s + v[0] * hv * t, n[1] * dist + u[1] * hu * s + v[1] * hv * t, n[2] * dist + u[2] * hu * s + v[2] * hv * t, n[0], n[1], n[2], c / cols, r / rows);
+      }
+    }
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        var a = first + r * (cols + 1) + c;
+        b.tri(a, a + 1, a + cols + 2);
+        b.tri(a, a + cols + 2, a + cols + 1);
+      }
+    }
+  }
+  /** A box geometry, w wide, h high and d deep, around its own centre. */
+  function threeBox(w, h, d) {
+    w = tSize(w, 1);
+    h = tSize(h, w);
+    d = tSize(d, w);
+    return memo("box:" + w + ":" + h + ":" + d, function () {
+      var b = geoBuilder();
+      quad(b, [1, 0, 0], [0, 1, 0], w / 2, d / 2, h / 2, 1, 1);
+      quad(b, [-1, 0, 0], [0, 1, 0], w / 2, d / 2, h / 2, 1, 1);
+      quad(b, [0, 1, 0], [0, 0, 1], h / 2, w / 2, d / 2, 1, 1);
+      quad(b, [0, -1, 0], [0, 0, 1], h / 2, w / 2, d / 2, 1, 1);
+      quad(b, [0, 0, 1], [0, 1, 0], d / 2, w / 2, h / 2, 1, 1);
+      quad(b, [0, 0, -1], [0, 1, 0], d / 2, w / 2, h / 2, 1, 1);
+      return b.done();
+    });
+  }
+  /** A flat w by d rectangle lying on the ground and facing up; o.cols and o.rows cut it into smaller squares. */
+  function threePlane(w, d, o) {
+    o = o || {};
+    w = tSize(w, 1);
+    d = tSize(d, w);
+    var cols = clamp(Math.round(tNum(o.cols, 1)), 1, 64), rows = clamp(Math.round(tNum(o.rows, 1)), 1, 64);
+    return memo("plane:" + w + ":" + d + ":" + cols + ":" + rows, function () {
+      var b = geoBuilder();
+      quad(b, [0, 1, 0], [0, 0, 1], 0, w / 2, d / 2, cols, rows);
+      return b.done();
+    });
+  }
+  /** A ball of radius r; detail 1 to 5 sets how round it is (3 when left out). */
+  function threeSphere(r, detail) {
+    r = tSize(r, 1);
+    var dt = clamp(Math.round(tNum(detail, 3)), 1, 5);
+    return memo("sphere:" + r + ":" + dt, function () {
+      var rings = [0, 6, 10, 16, 24, 32][dt], segs = [0, 10, 16, 24, 36, 48][dt];
+      var b = geoBuilder();
+      for (var i = 0; i <= rings; i++) {
+        var v = (i / rings) * Math.PI;
+        for (var j = 0; j <= segs; j++) {
+          // A picture's middle lands on the front (the side towards a camera that has not turned), its seam behind.
+          var u = (j / segs) * Math.PI * 2 + Math.PI / 2;
+          var x = Math.sin(v) * Math.cos(u), y = Math.cos(v), z = Math.sin(v) * Math.sin(u);
+          b.point(x * r, y * r, z * r, x, y, z, j / segs, 1 - i / rings);
+        }
+      }
+      for (i = 0; i < rings; i++) {
+        for (j = 0; j < segs; j++) {
+          var a = i * (segs + 1) + j;
+          b.tri(a, a + 1, a + segs + 2);
+          b.tri(a, a + segs + 2, a + segs + 1);
+        }
+      }
+      return b.done();
+    });
+  }
+  /**
+   * An upright cylinder of radius r and height h. Options: top (the radius at the top: 0 makes a cone), sides (how
+   * many, 20 when left out) and open: true to leave the two ends off.
+   */
+  function threeCylinder(r, h, o) {
+    o = o || {};
+    r = tSize(r, 1);
+    h = tSize(h, 1);
+    var rt = clamp(tNum(o.top, r), 0, 100000);
+    var sides = clamp(Math.round(tNum(o.sides, 20)), 3, 64);
+    var open = o.open === true;
+    return memo("cyl:" + r + ":" + h + ":" + rt + ":" + sides + ":" + open, function () {
+      var b = geoBuilder();
+      var slope = (r - rt) / h;
+      var l = Math.sqrt(1 + slope * slope);
+      for (var j = 0; j <= sides; j++) {
+        var a = (j / sides) * Math.PI * 2 + Math.PI / 2;
+        var c = Math.cos(a), s = Math.sin(a);
+        b.point(c * r, -h / 2, s * r, c / l, slope / l, s / l, j / sides, 0);
+        b.point(c * rt, h / 2, s * rt, c / l, slope / l, s / l, j / sides, 1);
+      }
+      for (j = 0; j < sides; j++) {
+        b.tri(2 * j, 2 * j + 1, 2 * j + 3);
+        b.tri(2 * j, 2 * j + 3, 2 * j + 2);
+      }
+      var cap = function (y, rad, ny) {
+        var mid = b.point(0, y, 0, 0, ny, 0, 0.5, 0.5);
+        for (var k = 0; k <= sides; k++) {
+          var t = (k / sides) * Math.PI * 2;
+          b.point(Math.cos(t) * rad, y, Math.sin(t) * rad, 0, ny, 0, 0.5 + Math.cos(t) / 2, 0.5 + Math.sin(t) / 2);
+        }
+        for (k = 0; k < sides; k++) b.tri(mid, mid + 1 + k, mid + 2 + k);
+      };
+      if (!open) {
+        cap(-h / 2, r, -1);
+        if (rt > 0) cap(h / 2, rt, 1);
+      }
+      return b.done();
+    });
+  }
+  /** A cone of radius r and height h, its tip up. */
+  function threeCone(r, h, sides) {
+    return threeCylinder(r, h, { top: 0, sides: sides });
+  }
+  /**
+   * A ring like a hoop, standing upright and facing the camera's way: radius r to the middle of its tube, the tube
+   * `tube` thick. Options: around (pieces round the ring, 24) and sides (pieces round the tube, 12).
+   */
+  function threeTorus(r, tube, o) {
+    o = o || {};
+    r = tSize(r, 1);
+    tube = tSize(tube, r / 4);
+    var around = clamp(Math.round(tNum(o.around, 24)), 3, 64), sides = clamp(Math.round(tNum(o.sides, 12)), 3, 32);
+    return memo("torus:" + r + ":" + tube + ":" + around + ":" + sides, function () {
+      var b = geoBuilder();
+      for (var i = 0; i <= around; i++) {
+        var a = (i / around) * Math.PI * 2;
+        for (var j = 0; j <= sides; j++) {
+          var t = (j / sides) * Math.PI * 2;
+          var nx = Math.cos(t) * Math.cos(a), ny = Math.cos(t) * Math.sin(a), nz = Math.sin(t);
+          b.point((r + tube * Math.cos(t)) * Math.cos(a), (r + tube * Math.cos(t)) * Math.sin(a), tube * nz, nx, ny, nz, i / around, j / sides);
+        }
+      }
+      for (i = 0; i < around; i++) {
+        for (j = 0; j < sides; j++) {
+          var q = i * (sides + 1) + j;
+          b.tri(q, q + 1, q + sides + 2);
+          b.tri(q, q + sides + 2, q + sides + 1);
+        }
+      }
+      return b.done();
+    });
+  }
+  /**
+   * A geometry of your own: points [[x, y, z], ...] around its centre and faces [[i, j, k, ...], ...] (indexes into
+   * points, going the way a clock's hands do seen from outside). Options: smooth: true to round the edges off (light
+   * then changes gently from face to face), convex: true when it is a convex solid (its faces then face out on their
+   * own, whatever order their points are in), colours (one hex colour for each face) and uvs ([[u, v], ...], one for
+   * each point, for a picture). Build it once, outside draw: a geometry is not changed after it is made.
+   */
+  function threeGeometry(points, faces, o) {
+    o = o || {};
+    points = Array.isArray(points) ? points : [];
+    faces = Array.isArray(faces) ? faces : [];
+    var P = points.map(function (q) {
+      return [tNum(q && q[0], 0), tNum(q && q[1], 0), tNum(q && q[2], 0)];
+    });
+    var uvs = Array.isArray(o.uvs) ? o.uvs : null;
+    var uvOf = function (k) {
+      var q = uvs && uvs[k];
+      return q ? [tNum(q[0], 0), tNum(q[1], 0)] : [0, 0];
+    };
+    var mid = [0, 0, 0];
+    P.forEach(function (q) {
+      mid[0] += q[0] / P.length;
+      mid[1] += q[1] / P.length;
+      mid[2] += q[2] / P.length;
+    });
+    // Each face as its triangles, turned to face out, with its normal.
+    var tris = [];
+    faces.forEach(function (f, fi) {
+      if (!Array.isArray(f) || f.length < 3) return;
+      for (var k = 0; k < f.length; k++) if (!P[f[k]]) return;
+      var a = P[f[0]], b = P[f[1]], c = P[f[2]];
+      var n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+      for (k = 3; k < f.length && n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1e-18; k++) {
+        c = P[f[k]];
+        n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+      }
+      var back = false;
+      if (o.convex) {
+        var cx = 0, cy = 0, cz = 0;
+        for (k = 0; k < f.length; k++) {
+          cx += P[f[k]][0] / f.length;
+          cy += P[f[k]][1] / f.length;
+          cz += P[f[k]][2] / f.length;
+        }
+        back = n[0] * (cx - mid[0]) + n[1] * (cy - mid[1]) + n[2] * (cz - mid[2]) < 0;
+      }
+      var nn = norm(back ? [-n[0], -n[1], -n[2]] : n);
+      var col = o.colours && rgb(o.colours[fi]);
+      for (k = 1; k + 1 < f.length; k++) tris.push({ a: f[0], b: back ? f[k + 1] : f[k], c: back ? f[k] : f[k + 1], n: nn, col: col || null });
+    });
+    var p = [], n = [], uv = [], idx = [], c = o.colours ? [] : null;
+    if (o.smooth) {
+      // Shared points; a point's normal is the sum of the faces that meet at it. A face's colour goes to its points.
+      var sum = P.map(function () {
+        return [0, 0, 0];
+      });
+      var tint3 = P.map(function () {
+        return null;
+      });
+      tris.forEach(function (t) {
+        [t.a, t.b, t.c].forEach(function (k) {
+          sum[k][0] += t.n[0];
+          sum[k][1] += t.n[1];
+          sum[k][2] += t.n[2];
+          if (t.col && !tint3[k]) tint3[k] = t.col;
+        });
+        idx.push(t.a, t.b, t.c);
+      });
+      P.forEach(function (q, k) {
+        var s = norm(sum[k]);
+        var t2 = uvOf(k);
+        p.push(q[0], q[1], q[2]);
+        n.push(s[0], s[1], s[2]);
+        uv.push(t2[0], t2[1]);
+        if (c) c.push(tint3[k] ? tint3[k][0] / 255 : 1, tint3[k] ? tint3[k][1] / 255 : 1, tint3[k] ? tint3[k][2] / 255 : 1);
+      });
+    } else {
+      tris.forEach(function (t) {
+        [t.a, t.b, t.c].forEach(function (k) {
+          var t2 = uvOf(k);
+          idx.push(p.length / 3);
+          p.push(P[k][0], P[k][1], P[k][2]);
+          n.push(t.n[0], t.n[1], t.n[2]);
+          uv.push(t2[0], t2[1]);
+          if (c) c.push(t.col ? t.col[0] / 255 : 1, t.col ? t.col[1] / 255 : 1, t.col ? t.col[2] / 255 : 1);
+        });
+      });
+    }
+    return geo(p, n, uv, idx, c);
+  }
+  /**
+   * Land: a grid of cols by rows squares, each `size` across, centred on its own middle. heights gives the height of
+   * every corner: a function (col, row) or a list of (cols + 1) * (rows + 1) numbers, row after row. Options: colour, a
+   * function (height, col, row) that gives a corner's hex colour, and facet: true for flat faces with hard edges.
+   */
+  function threeTerrain(cols, rows, size, heights, o) {
+    o = o || {};
+    cols = clamp(Math.round(tNum(cols, 8)), 1, 96);
+    rows = clamp(Math.round(tNum(rows, 8)), 1, 96);
+    size = tSize(size, 1);
+    var at = function (c, r) {
+      var v = typeof heights === "function" ? heights(c, r) : Array.isArray(heights) ? heights[r * (cols + 1) + c] : 0;
+      return tNum(v, 0);
+    };
+    var hs = [];
+    for (var r = 0; r <= rows; r++) for (var c = 0; c <= cols; c++) hs.push(at(c, r));
+    var hAt = function (c2, r2) {
+      return hs[clamp(r2, 0, rows) * (cols + 1) + clamp(c2, 0, cols)];
+    };
+    var p = [], n = [], uv = [], idx = [], col = typeof o.colour === "function" ? [] : null;
+    for (r = 0; r <= rows; r++) {
+      for (c = 0; c <= cols; c++) {
+        var y = hAt(c, r);
+        p.push((c - cols / 2) * size, y, (r - rows / 2) * size);
+        var nn = norm([hAt(c - 1, r) - hAt(c + 1, r), 2 * size, hAt(c, r - 1) - hAt(c, r + 1)]);
+        n.push(nn[0], nn[1], nn[2]);
+        uv.push(c / cols, r / rows);
+        if (col) {
+          var k = rgb(o.colour(y, c, r));
+          col.push(k ? k[0] / 255 : 1, k ? k[1] / 255 : 1, k ? k[2] / 255 : 1);
+        }
+      }
+    }
+    for (r = 0; r < rows; r++) {
+      for (c = 0; c < cols; c++) {
+        var a = r * (cols + 1) + c;
+        idx.push(a, a + cols + 1, a + cols + 2, a, a + cols + 2, a + 1);
+      }
+    }
+    var g = geo(p, n, uv, idx, col);
+    return o.facet ? threeFacet(g) : g;
+  }
+  /**
+   * A model made in Blender (or any 3D program) and saved as a Wavefront .obj file, as a geometry. Give it the
+   * file's text: keep it in the game's data.txt (npm run models puts it there) and read it with kit.part. Options:
+   * mtl (the text of the .mtl file saved next to it: every material's colour is then painted on its faces), colours
+   * ({ "material name": hex colour }, instead of the mtl or over it), object (the name of one object in the file;
+   * left out, all of them together), scale (a number), centre: true (its middle moved to 0, 0, 0), floor: true (its
+   * lowest point moved to height 0), smooth: true to round its edges off or false for flat faces (left out, the
+   * file's own normals are used where it has them), and or (a geometry to use instead when the text holds no faces:
+   * a game must still start on a host that has no data for it, and a geometry with nothing in it cannot be drawn).
+   * Blender's export turns the model's up to y and its front to the camera, which is how the kit wants them: what
+   * Blender shows in its front view is what a camera with yaw 0 sees. Colours painted on the points in Blender come
+   * along too. Build it once, outside draw.
+   */
+  function threeObj(text, o) {
+    o = o || {};
+    var tints = {};
+    var word = function (line) {
+      return line.trim().split(/\s+/);
+    };
+    // Blender writes a material's colour as light, not as paint: the square root brings it back to what was picked.
+    var paint = function (v) {
+      v = clamp(tNum(v, 1), 0, 1);
+      return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    };
+    var name = null;
+    String(o.mtl || "").split("\n").forEach(function (line) {
+      var w = word(line);
+      if (w[0] === "newmtl") name = w.slice(1).join(" ");
+      else if (w[0] === "Kd" && name !== null) tints["$" + name] = [paint(w[1]), paint(w[2]), paint(w[3])];
+    });
+    if (o.colours && typeof o.colours === "object") {
+      Object.keys(o.colours).forEach(function (k) {
+        var c = rgb(o.colours[k]);
+        if (c) tints["$" + k] = [c[0] / 255, c[1] / 255, c[2] / 255];
+      });
+    }
+    var V = [], VC = [], VT = [], VN = [];
+    var tris = [];
+    var tint = null, on = true, coloured = false;
+    var pick = function (i, n) {
+      i = Math.floor(Number(i));
+      return i > 0 ? i - 1 : i < 0 ? n + i : -1;
+    };
+    String(text || "").split("\n").forEach(function (line) {
+      if (line.length < 3 || line.charAt(0) === "#") return;
+      var w = word(line);
+      // The file's z comes towards the viewer; the kit's goes away, so z is turned round (and each face with it).
+      if (w[0] === "v") {
+        V.push([tNum(w[1], 0), tNum(w[2], 0), -tNum(w[3], 0)]);
+        VC.push(w.length >= 7 ? [clamp(tNum(w[4], 1), 0, 1), clamp(tNum(w[5], 1), 0, 1), clamp(tNum(w[6], 1), 0, 1)] : null);
+      } else if (w[0] === "vt") VT.push([tNum(w[1], 0), tNum(w[2], 0)]);
+      else if (w[0] === "vn") VN.push(norm([tNum(w[1], 0), tNum(w[2], 0), -tNum(w[3], 0)]));
+      else if (w[0] === "o") on = o.object === undefined || w.slice(1).join(" ") === o.object;
+      else if (w[0] === "usemtl") tint = tints["$" + w.slice(1).join(" ")] || null;
+      else if (w[0] === "f" && on && tris.length < T_MAX_TRIS) {
+        var cs = [];
+        for (var k = 1; k < w.length; k++) {
+          var q = w[k].split("/");
+          var vi = pick(q[0], V.length);
+          if (!V[vi]) return;
+          var ti = q[1] ? pick(q[1], VT.length) : -1, ni = q[2] ? pick(q[2], VN.length) : -1;
+          var col = VC[vi] || tint;
+          if (col) coloured = true;
+          cs.push({ v: vi, t: VT[ti] ? ti : -1, n: VN[ni] ? ni : -1, c: col });
+        }
+        for (k = 1; k + 1 < cs.length && tris.length < T_MAX_TRIS; k++) tris.push([cs[0], cs[k + 1], cs[k]]);
+      }
+    });
+    // Where it sits and how big it is.
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    tris.forEach(function (t) {
+      t.forEach(function (c) {
+        for (var k = 0; k < 3; k++) {
+          lo[k] = Math.min(lo[k], V[c.v][k]);
+          hi[k] = Math.max(hi[k], V[c.v][k]);
+        }
+      });
+    });
+    var s = tNum(o.scale, 1);
+    var off = [o.centre ? (lo[0] + hi[0]) / 2 : 0, o.floor ? lo[1] : o.centre ? (lo[1] + hi[1]) / 2 : 0, o.centre ? (lo[2] + hi[2]) / 2 : 0];
+    var at = function (vi) {
+      return [(V[vi][0] - off[0]) * s, (V[vi][1] - off[1]) * s, (V[vi][2] - off[2]) * s];
+    };
+    var p = [], n = [], uv = [], idx = [], c = coloured ? [] : null;
+    var seen = {};
+    var sums = o.smooth === true ? {} : null;
+    var add = function (cn, fn) {
+      var own = o.smooth === undefined && cn.n >= 0;
+      // A corner is shared when its place, its picture spot, its colour and its normal are all the same.
+      var key = o.smooth === false || (!own && !sums) ? "" : cn.v + "/" + cn.t + "/" + (own ? cn.n : "") + "/" + (cn.c ? cn.c.join(",") : "");
+      if (key && seen[key] !== undefined) {
+        if (sums) sums[cn.v] = [sums[cn.v][0] + fn[0], sums[cn.v][1] + fn[1], sums[cn.v][2] + fn[2]];
+        return seen[key];
+      }
+      var i = p.length / 3;
+      if (i >= T_MAX_POINTS) return -1;
+      var q = at(cn.v);
+      var nn = own ? VN[cn.n] : fn;
+      p.push(q[0], q[1], q[2]);
+      n.push(nn[0], nn[1], nn[2]);
+      uv.push(cn.t >= 0 ? VT[cn.t][0] : 0, cn.t >= 0 ? VT[cn.t][1] : 0);
+      if (c) c.push(cn.c ? cn.c[0] : 1, cn.c ? cn.c[1] : 1, cn.c ? cn.c[2] : 1);
+      if (key) seen[key] = i;
+      if (sums) sums[cn.v] = sums[cn.v] ? [sums[cn.v][0] + fn[0], sums[cn.v][1] + fn[1], sums[cn.v][2] + fn[2]] : [fn[0], fn[1], fn[2]];
+      return i;
+    };
+    var owner = [];
+    tris.forEach(function (t) {
+      var a = V[t[0].v], b = V[t[1].v], d = V[t[2].v];
+      var fn = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]);
+      if (fn[0] * fn[0] + fn[1] * fn[1] + fn[2] * fn[2] < 1e-18) return;
+      // For rounded edges every face adds its own normal, by its size, to the points it touches.
+      var unitN = norm(fn);
+      var i0 = add(t[0], sums ? fn : unitN), i1 = add(t[1], sums ? fn : unitN), i2 = add(t[2], sums ? fn : unitN);
+      if (i0 < 0 || i1 < 0 || i2 < 0) return;
+      idx.push(i0, i1, i2);
+      if (sums) {
+        owner[i0] = t[0].v;
+        owner[i1] = t[1].v;
+        owner[i2] = t[2].v;
+      }
+    });
+    if (sums) {
+      for (var k = 0; k < owner.length; k++) {
+        var m = norm(sums[owner[k]]);
+        n[k * 3] = m[0];
+        n[k * 3 + 1] = m[1];
+        n[k * 3 + 2] = m[2];
+      }
+    }
+    if (!idx.length && o.or && o.or.kind === "geometry") return o.or;
+    return geo(p, n, uv, idx, c);
+  }
+  /** A copy of a geometry with flat faces and hard edges: the low-poly look. */
+  function threeFacet(g) {
+    if (geoProblem(g)) return g;
+    var p = [], n = [], uv = [], idx = [], c = g.c ? [] : null;
+    for (var t = 0; t + 2 < g.i.length && p.length / 3 + 3 <= T_MAX_POINTS; t += 3) {
+      var a = g.i[t] * 3, b = g.i[t + 1] * 3, d = g.i[t + 2] * 3;
+      var fn = norm(cross([g.p[b] - g.p[a], g.p[b + 1] - g.p[a + 1], g.p[b + 2] - g.p[a + 2]], [g.p[d] - g.p[a], g.p[d + 1] - g.p[a + 1], g.p[d + 2] - g.p[a + 2]]));
+      [g.i[t], g.i[t + 1], g.i[t + 2]].forEach(function (k) {
+        idx.push(p.length / 3);
+        p.push(g.p[k * 3], g.p[k * 3 + 1], g.p[k * 3 + 2]);
+        n.push(fn[0], fn[1], fn[2]);
+        uv.push(g.uv[k * 2], g.uv[k * 2 + 1]);
+        if (c) c.push(g.c[k * 3], g.c[k * 3 + 1], g.c[k * 3 + 2]);
+      });
+    }
+    return geo(p, n, uv, idx, c);
+  }
+  // What is wrong with a geometry ("" when nothing is), looked at once for each geometry.
+  var geoSeen = typeof WeakMap === "function" ? new WeakMap() : null;
+  function geoProblem(g) {
+    if (!g || typeof g !== "object") return "it is not a geometry made by kit.three";
+    if (geoSeen && geoSeen.has(g)) return geoSeen.get(g);
+    var bad = "";
+    var count = Array.isArray(g.p) ? g.p.length / 3 : 0;
+    var finite = function (list) {
+      for (var k = 0; k < list.length; k++) if (typeof list[k] !== "number" || !isFinite(list[k])) return false;
+      return true;
+    };
+    if (g.kind !== "geometry" || !Array.isArray(g.p) || !Array.isArray(g.n) || !Array.isArray(g.uv) || !Array.isArray(g.i)) bad = "it is not a geometry made by kit.three";
+    else if (count < 3 || count !== Math.floor(count)) bad = "it has no points";
+    else if (count > T_MAX_POINTS) bad = "it has " + count + " points; at most " + T_MAX_POINTS;
+    else if (g.n.length !== g.p.length || g.uv.length !== count * 2 || (g.c !== null && (!Array.isArray(g.c) || g.c.length !== g.p.length))) bad = "its lists are not the same length";
+    else if (!g.i.length || g.i.length % 3) bad = "it has no triangles";
+    else if (g.i.length / 3 > T_MAX_TRIS) bad = "it has " + g.i.length / 3 + " triangles; at most " + T_MAX_TRIS;
+    else if (!finite(g.p) || !finite(g.n) || !finite(g.uv) || (g.c && !finite(g.c)) || !isFinite(g.r)) bad = "it holds something that is not a number";
+    else {
+      for (var k = 0; k < g.i.length; k++) {
+        var v = g.i[k];
+        if (typeof v !== "number" || v !== Math.floor(v) || v < 0 || v >= count) {
+          bad = "a triangle points at a point that is not there";
+          break;
+        }
+      }
+    }
+    if (geoSeen) geoSeen.set(g, bad);
+    return bad;
+  }
+
+  /**
+   * What a surface is like: colour (a hex colour or a theme colour name), shine (0 to 1: how glossy), glow (a colour
+   * it gives off by itself, in the dark too), map (the name of a picture in images/ to wrap on it), repeat (how many
+   * times the picture repeats: a number or [across, up]), alpha (0 to 1: see-through), twoSided: true (both sides of
+   * every face show: flat things), unlit: true (its colour as it is, no light or shade).
+   */
+  function threeMaterial(o) {
+    if (typeof o === "string") o = { colour: o };
+    o = o && typeof o === "object" ? o : {};
+    var rep = Array.isArray(o.repeat) ? o.repeat : o.repeat !== undefined ? [o.repeat, o.repeat] : [o.ru, o.rv];
+    return {
+      kind: "material",
+      colour: tColour(o.colour, "#ffffff"),
+      shine: clamp(tNum(o.shine, 0), 0, 1),
+      glow: tColour(o.glow, null),
+      map: typeof o.map === "string" ? o.map : null,
+      ru: clamp(tNum(rep[0], 1), 0.001, 1000),
+      rv: clamp(tNum(rep[1], 1), 0.001, 1000),
+      alpha: clamp(tNum(o.alpha, 1), 0, 1),
+      two: o.twoSided === true || o.two === true,
+      unlit: o.unlit === true,
+    };
+  }
+  /**
+   * A geometry with a material (or just a colour), put in the world. Options: x, y, z (where its centre is), yaw,
+   * pitch, roll (turns, as in kit.d3) and scale (a number, or [x, y, z] to stretch it). For a thing that stands on
+   * a slope or a ball: up: [x, y, z], the way its own top points (in place of pitch and roll), and spin, a turn
+   * about its own upright axis, or face: [x, y, z], the way its front looks (in place of spin; the front is the side
+   * a picture's middle is on). Making a mesh is cheap: make them anew in every draw.
+   */
+  function threeMesh(geometry, material, o) {
+    o = o || {};
+    var s = Array.isArray(o.scale) ? o.scale : [o.scale, o.scale, o.scale];
+    var pitch = tNum(o.pitch, 0), roll = tNum(o.roll, 0);
+    if (Array.isArray(o.up)) {
+      var u = norm([tNum(o.up[0], 0), tNum(o.up[1], 1), tNum(o.up[2], 0)]);
+      roll = -Math.asin(clamp(u[0], -1, 1));
+      pitch = Math.atan2(u[2], u[1]);
+    }
+    var spin = tNum(o.spin, 0);
+    if (Array.isArray(o.face)) {
+      // Its own x and z axes once it is tilted; the spin that brings its front round to the way asked.
+      var cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      var fx = tNum(o.face[0], 0), fy = tNum(o.face[1], 0), fz = tNum(o.face[2], 0);
+      spin = Math.atan2(-(fx * cr + fy * sr * cp + fz * sr * sp), -(-fy * sp + fz * cp));
+    }
+    return {
+      kind: "mesh", g: geometry, m: material && material.kind === "material" ? material : threeMaterial(material),
+      x: tNum(o.x, 0), y: tNum(o.y, 0), z: tNum(o.z, 0), yaw: tNum(o.yaw, 0), pitch: pitch, roll: roll, spin: spin,
+      sx: tNum(s[0], 1), sy: tNum(s[1], 1), sz: tNum(s[2], 1),
+    };
+  }
+  /** A lamp: light from one point at x, y, z that fades to nothing at `reach`. A view lights with its 4 nearest. */
+  function threeLamp(x, y, z, colour, reach, power) {
+    return [tNum(x, 0), tNum(y, 0), tNum(z, 0), tColour(colour, "#ffffff"), clamp(tNum(reach, 8), 0.01, 100000), clamp(tNum(power, 1), 0, 8)];
+  }
+  /**
+   * A camera at x, y, z. Either look: [x, y, z], the point it looks at, or yaw (a turn to the right) and pitch (up).
+   * With look, up: [x, y, z] says which way is up on the screen (the sky, unless you say so): for a camera that
+   * goes round a ball, or leans. fov is its field of view in degrees, up and down; near and far bound what it sees.
+   */
+  function threeCamera(o) {
+    o = o || {};
+    var x = tNum(o.x, 0), y = tNum(o.y, 0), z = tNum(o.z, 0);
+    var yaw = tNum(o.yaw, 0), pitch = tNum(o.pitch, 0);
+    if (Array.isArray(o.look)) {
+      var dx = tNum(o.look[0], 0) - x, dy = tNum(o.look[1], 0) - y, dz = tNum(o.look[2], 0) - z;
+      yaw = Math.atan2(dx, dz);
+      pitch = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
+    }
+    var near = clamp(tNum(o.near, 0.1), 0.01, 1000);
+    var cam = { x: x, y: y, z: z, yaw: yaw, pitch: pitch, rot: null, fov: clamp(tNum(o.fov, 60), 20, 120), near: near, far: clamp(tNum(o.far, 200), near * 2, 100000) };
+    if (Array.isArray(o.look) && Array.isArray(o.up)) {
+      // The camera's own right, up and forward, as three rows: forward to the point, right across the given up.
+      var f = norm([dx, dy, dz]);
+      var r = cross([tNum(o.up[0], 0), tNum(o.up[1], 1), tNum(o.up[2], 0)], f);
+      if (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] > 1e-12) {
+        r = norm(r);
+        var u = cross(f, r);
+        cam.rot = [r[0], r[1], r[2], u[0], u[1], u[2], f[0], f[1], f[2]];
+      }
+    }
+    return cam;
+  }
+  /**
+   * The shape that shows a scene on the board, in the box x, y, w, h: put it in the list draw returns, among the
+   * other shapes (what comes before it is behind it, what comes after is in front). Options: sky (a colour, or [top,
+   * bottom]; left out, the shapes behind show through), fog (a colour things fade into) with fogStart and fogEnd
+   * (distances), ambient (light from everywhere: 0 to 1, a colour, or [from above, from below]), sun ({ from: [x, y,
+   * z], colour, power, shadow: true } or false for none; shadow may be { x, y, z, size }, the middle and half width of
+   * the ground that gets shadows) and lamps (a list of kit.three.lamp).
+   */
+  function threeView(x, y, w, h, camera, meshes, o) {
+    o = o || {};
+    var list = [];
+    (function add(m) {
+      if (Array.isArray(m)) m.forEach(add);
+      else if (m && typeof m === "object") list.push(m);
+    })(meshes);
+    var sun = null;
+    if (o.sun !== false) {
+      var s = o.sun && typeof o.sun === "object" ? o.sun : {};
+      var from = Array.isArray(s.from) ? norm([tNum(s.from[0], 0), tNum(s.from[1], 1), tNum(s.from[2], 0)]) : T_SUN;
+      var sh = s.shadow && typeof s.shadow === "object" ? { x: tNum(s.shadow.x, 0), y: tNum(s.shadow.y, 0), z: tNum(s.shadow.z, 0), size: clamp(tNum(s.shadow.size, 12), 0.5, 2000) } : s.shadow === true ? true : null;
+      sun = { from: from, colour: tColour(s.colour, "#ffffff"), power: clamp(tNum(s.power, 0.6), 0, 8), shadow: sh };
+    }
+    var amb = Array.isArray(o.ambient) ? o.ambient : [o.ambient, o.ambient];
+    var ambOf = function (v) {
+      return typeof v === "number" && isFinite(v) ? clamp(v, 0, 4) : tColour(v, 0.45);
+    };
+    var sky = Array.isArray(o.sky) ? [tColour(o.sky[0], null), tColour(o.sky[1], null)] : [tColour(o.sky, null), tColour(o.sky, null)];
+    return ["three", tNum(x, 0), tNum(y, 0), tNum(w, 0), tNum(h, 0), {
+      kind: "frame",
+      cam: camera && typeof camera === "object" ? camera : threeCamera(),
+      meshes: list,
+      sky: sky[0] && sky[1] ? sky : null,
+      fog: tColour(o.fog, null) ? [o.fog, tNum(o.fogStart, undefined), tNum(o.fogEnd, undefined)] : null,
+      ambient: [ambOf(amb[0]), ambOf(amb[1])],
+      sun: sun,
+      lamps: (Array.isArray(o.lamps) ? o.lamps : []).filter(Array.isArray).slice(0, 64),
+    }];
+  }
+
+  /** The camera of a view, cleaned, with the matrix that turns the world into what it sees (16 numbers, by column). */
+  function threeEye(shape) {
+    if (!Array.isArray(shape) || shape[0] !== "three") return null;
+    var f = shape[5];
+    var w = Number(shape[3]), h = Number(shape[4]);
+    if (!f || typeof f !== "object" || !(w > 0) || !(h > 0) || !isFinite(w + h)) return null;
+    var c = f.cam && typeof f.cam === "object" ? f.cam : {};
+    var near = clamp(tNum(c.near, 0.1), 0.01, 1000);
+    var cam = { x: tNum(c.x, 0), y: tNum(c.y, 0), z: tNum(c.z, 0), yaw: tNum(c.yaw, 0), pitch: tNum(c.pitch, 0), fov: clamp(tNum(c.fov, 60), 20, 120), near: near, far: clamp(tNum(c.far, 200), near * 2, 100000) };
+    var cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    var V = [cy, -sp * sy, cp * sy, 0, 0, cp, sp, 0, -sy, -sp * cy, cp * cy, 0, 0, 0, 0, 1];
+    var q = c.rot;
+    if (Array.isArray(q) && q.length === 9 && isFinite(q[0] + q[1] + q[2] + q[3] + q[4] + q[5] + q[6] + q[7] + q[8])) V = [q[0], q[3], q[6], 0, q[1], q[4], q[7], 0, q[2], q[5], q[8], 0, 0, 0, 0, 1];
+    V[12] = -(V[0] * cam.x + V[4] * cam.y + V[8] * cam.z);
+    V[13] = -(V[1] * cam.x + V[5] * cam.y + V[9] * cam.z);
+    V[14] = -(V[2] * cam.x + V[6] * cam.y + V[10] * cam.z);
+    var t = Math.tan((cam.fov * Math.PI) / 360);
+    return { x: tNum(shape[1], 0), y: tNum(shape[2], 0), w: w, h: h, cam: cam, view: V, ty: t, tx: (t * w) / h, frame: f };
+  }
+  function turn(v, m) {
+    var x = v[0], y = v[1], z = v[2], t;
+    if (m.spin) {
+      t = x * Math.cos(m.spin) + z * Math.sin(m.spin); z = -x * Math.sin(m.spin) + z * Math.cos(m.spin); x = t;
+    }
+    var cr = Math.cos(m.roll), sr = Math.sin(m.roll), cp = Math.cos(m.pitch), sp = Math.sin(m.pitch), cy = Math.cos(m.yaw), sy = Math.sin(m.yaw);
+    t = x * cr - y * sr; y = x * sr + y * cr; x = t;
+    t = y * cp - z * sp; z = y * sp + z * cp; y = t;
+    t = x * cy + z * sy; z = -x * sy + z * cy; x = t;
+    return [x, y, z];
+  }
+  /**
+   * A view read for drawing, with everything cleaned and worked out: the camera and its matrices (view, and proj for
+   * a depth of -1 to 1), the lights, and each mesh with its matrix (mat, 16 numbers by column), the matrix for its
+   * normals (nm, 9 numbers), its material and how far it reaches (at, r). The runtime and kit.three.shapes read a
+   * view with this; a game has no need to.
+   */
+  function threeRead(shape) {
+    var e = threeEye(shape);
+    if (!e) return null;
+    var f = e.frame, cam = e.cam;
+    var A = (cam.far + cam.near) / (cam.far - cam.near), B = (-2 * cam.far * cam.near) / (cam.far - cam.near);
+    var proj = [1 / e.tx, 0, 0, 0, 0, 1 / e.ty, 0, 0, 0, 0, A, 1, 0, 0, B, 0];
+    var meshes = [];
+    var tris = 0;
+    var list = Array.isArray(f.meshes) ? f.meshes : [];
+    for (var k = 0; k < list.length && meshes.length < T_MAX_MESHES; k++) {
+      var m = list[k];
+      if (!m || typeof m !== "object" || geoProblem(m.g)) continue;
+      var n = m.g.i.length / 3;
+      if (tris + n > T_MAX_TRIS) continue;
+      tris += n;
+      var q = { spin: tNum(m.spin, 0), roll: tNum(m.roll, 0), pitch: tNum(m.pitch, 0), yaw: tNum(m.yaw, 0) };
+      var sx = tNum(m.sx, 1) || 1e-6, sy = tNum(m.sy, 1) || 1e-6, sz = tNum(m.sz, 1) || 1e-6;
+      var X = turn([sx, 0, 0], q), Y = turn([0, sy, 0], q), Z = turn([0, 0, sz], q);
+      var NX = turn([1 / sx, 0, 0], q), NY = turn([0, 1 / sy, 0], q), NZ = turn([0, 0, 1 / sz], q);
+      var at = [tNum(m.x, 0), tNum(m.y, 0), tNum(m.z, 0)];
+      meshes.push({
+        g: m.g, m: threeMaterial(m.m),
+        mat: [X[0], X[1], X[2], 0, Y[0], Y[1], Y[2], 0, Z[0], Z[1], Z[2], 0, at[0], at[1], at[2], 1],
+        nm: [NX[0], NX[1], NX[2], NY[0], NY[1], NY[2], NZ[0], NZ[1], NZ[2]],
+        at: at, r: tNum(m.g.r, 0) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz)),
+        // A mesh turned inside out (a scale below 0 on one axis) has its faces the other way round.
+        flip: sx * sy * sz < 0,
+      });
+    }
+    var s = f.sun && typeof f.sun === "object" ? f.sun : null;
+    var sun = null;
+    if (s) {
+      var from = Array.isArray(s.from) ? norm([tNum(s.from[0], 0), tNum(s.from[1], 1), tNum(s.from[2], 0)]) : T_SUN;
+      var sh = null;
+      if (s.shadow) {
+        // The ground that gets shadows: where the game says, or what lies in front of the camera.
+        var o = typeof s.shadow === "object" ? s.shadow : null;
+        var reach = Math.min(cam.far * 0.4, 14);
+        sh = o
+          ? { x: tNum(o.x, 0), y: tNum(o.y, 0), z: tNum(o.z, 0), size: clamp(tNum(o.size, 12), 0.5, 2000) }
+          : { x: cam.x + e.view[2] * reach, y: cam.y + e.view[6] * reach, z: cam.z + e.view[10] * reach, size: reach * 1.2 };
+      }
+      sun = { from: from, colour: tColour(s.colour, "#ffffff"), power: clamp(tNum(s.power, 0.6), 0, 8), shadow: sh };
+    }
+    // The lamps nearest to what the camera looks at light the scene.
+    var lamps = (Array.isArray(f.lamps) ? f.lamps : []).filter(Array.isArray).slice(0, 64).map(function (l) {
+      return threeLamp(l[0], l[1], l[2], l[3], l[4], l[5]);
+    });
+    if (lamps.length > T_MAX_LAMPS) {
+      var d2 = function (l) {
+        return (l[0] - cam.x) * (l[0] - cam.x) + (l[1] - cam.y) * (l[1] - cam.y) + (l[2] - cam.z) * (l[2] - cam.z);
+      };
+      lamps = lamps
+        .map(function (l) {
+          return [d2(l), l];
+        })
+        .sort(function (a, b) {
+          return a[0] - b[0];
+        })
+        .slice(0, T_MAX_LAMPS)
+        .map(function (x) {
+          return x[1];
+        });
+    }
+    var amb = Array.isArray(f.ambient) ? f.ambient : [0.45, 0.45];
+    var ambOf = function (v) {
+      return typeof v === "number" && isFinite(v) ? clamp(v, 0, 4) : tColour(v, 0.45);
+    };
+    var fog = null;
+    if (Array.isArray(f.fog) && tColour(f.fog[0], null)) {
+      var fe = clamp(tNum(f.fog[2], cam.far), 0.01, 100000);
+      fog = [f.fog[0], clamp(tNum(f.fog[1], fe * 0.5), 0, fe - 0.001), fe];
+    }
+    var sky = Array.isArray(f.sky) && tColour(f.sky[0], null) && tColour(f.sky[1], null) ? [f.sky[0], f.sky[1]] : null;
+    return { x: e.x, y: e.y, w: e.w, h: e.h, cam: cam, view: e.view, proj: proj, tx: e.tx, ty: e.ty, meshes: meshes, tris: tris, sun: sun, lamps: lamps, amb: [ambOf(amb[0]), ambOf(amb[1])], fog: fog, sky: sky };
+  }
+  /** The part of a flat shape (points in the camera's space) where a * x + b * y + c * z + d is not below 0. */
+  function clipPoly(poly, a, b, c, d) {
+    var out = [];
+    for (var k = 0; k < poly.length; k++) {
+      var p = poly[k], q = poly[(k + 1) % poly.length];
+      var dp = a * p[0] + b * p[1] + c * p[2] + d, dq = a * q[0] + b * q[1] + c * q[2] + d;
+      if (dp >= 0) out.push(p);
+      if (dp >= 0 !== dq >= 0) {
+        var t = dp / (dp - dq);
+        out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]);
+      }
+    }
+    return out;
+  }
+  function hex2(v) {
+    v = Math.round(clamp(v, 0, 1) * 255).toString(16);
+    return v.length < 2 ? "0" + v : v;
+  }
+  /**
+   * A view as flat shapes, for where there is no WebGL: its sky as a "grad", then its faces as "poly" shapes from
+   * far to near, each one colour, lit by the same lights and faded by the same fog. No shadows, shine or pictures.
+   * Options: max (how many faces at most: the largest are kept), colour (a function that turns a theme colour name
+   * into a hex colour; without it a theme colour is painted as it is, unshaded) and picture (a function that gives
+   * a picture's colour by its name). The runtime calls this by itself.
+   */
+  function threeShapes(shape, o) {
+    o = o || {};
+    var f = threeRead(shape);
+    if (!f) return [];
+    var max = clamp(Math.round(tNum(o.max, T_FLAT)), 1, T_MAX_TRIS);
+    var res = typeof o.colour === "function" ? o.colour : null;
+    var pic = typeof o.picture === "function" ? o.picture : null;
+    var tone = function (c) {
+      if (typeof c === "number") return [c, c, c];
+      var v = rgb(res && T_TOKENS[c] === 1 ? res(c) : c);
+      return v ? [v[0] / 255, v[1] / 255, v[2] / 255] : null;
+    };
+    var out = [];
+    if (f.sky) out.push(["grad", f.x, f.y, f.w, f.h, f.sky[0], f.sky[1]]);
+    var ambS = tone(f.amb[0]) || [0.45, 0.45, 0.45], ambG = tone(f.amb[1]) || ambS;
+    var sunC = null, sunD = null;
+    if (f.sun) {
+      var sc = tone(f.sun.colour) || [1, 1, 1];
+      sunC = [sc[0] * f.sun.power, sc[1] * f.sun.power, sc[2] * f.sun.power];
+      sunD = f.sun.from;
+    }
+    var lamps = f.lamps.map(function (l) {
+      var c = tone(l[3]) || [1, 1, 1];
+      return [l[0], l[1], l[2], c[0] * l[5], c[1] * l[5], c[2] * l[5], l[4]];
+    });
+    var fogC = f.fog ? tone(f.fog[0]) : null;
+    var V = f.view, cam = f.cam, tx = f.tx, ty = f.ty;
+    var fl = f.h / 2 / ty;
+    var ox = f.x + f.w / 2, oy = f.y + f.h / 2;
+    var faces = [];
+    var inside = function (p) {
+      return p[2] >= cam.near && Math.abs(p[0]) <= tx * p[2] && Math.abs(p[1]) <= ty * p[2];
+    };
+    for (var mi = 0; mi < f.meshes.length; mi++) {
+      var m = f.meshes[mi], g = m.g, M = m.mat, P = g.p, I = g.i, mt = m.m;
+      var cz = V[2] * m.at[0] + V[6] * m.at[1] + V[10] * m.at[2] + V[14];
+      if (cz + m.r < cam.near || cz - m.r > cam.far || mt.alpha <= 0) continue;
+      var np = P.length / 3;
+      var W = new Array(np * 3), E = new Array(np * 3);
+      for (var k = 0; k < np; k++) {
+        var px = P[k * 3], py = P[k * 3 + 1], pz = P[k * 3 + 2];
+        var wx = M[0] * px + M[4] * py + M[8] * pz + M[12], wy = M[1] * px + M[5] * py + M[9] * pz + M[13], wz = M[2] * px + M[6] * py + M[10] * pz + M[14];
+        W[k * 3] = wx; W[k * 3 + 1] = wy; W[k * 3 + 2] = wz;
+        E[k * 3] = V[0] * wx + V[4] * wy + V[8] * wz + V[12];
+        E[k * 3 + 1] = V[1] * wx + V[5] * wy + V[9] * wz + V[13];
+        E[k * 3 + 2] = V[2] * wx + V[6] * wy + V[10] * wz + V[14];
+      }
+      var base = tone(mt.colour);
+      var tint2 = mt.map && pic ? tone(pic(mt.map)) : null;
+      if (base && tint2) base = [base[0] * tint2[0], base[1] * tint2[1], base[2] * tint2[2]];
+      var glow = mt.glow ? tone(mt.glow) : null;
+      var aHex = mt.alpha < 1 ? hex2(mt.alpha) : "";
+      var flip = m.flip;
+      for (var t = 0; t + 2 < I.length; t += 3) {
+        var a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+        var az = E[a + 2], bz = E[b + 2], c2z = E[c + 2];
+        if ((az < cam.near && bz < cam.near && c2z < cam.near) || (az > cam.far && bz > cam.far && c2z > cam.far)) continue;
+        // The face's own normal, in the world, and whether it looks at the camera.
+        var e1x = W[b] - W[a], e1y = W[b + 1] - W[a + 1], e1z = W[b + 2] - W[a + 2];
+        var e2x = W[c] - W[a], e2y = W[c + 1] - W[a + 1], e2z = W[c + 2] - W[a + 2];
+        var nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+        var nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (nl < 1e-12) continue;
+        if (flip) nl = -nl;
+        nx /= nl; ny /= nl; nz /= nl;
+        var facing = nx * (W[a] - cam.x) + ny * (W[a + 1] - cam.y) + nz * (W[a + 2] - cam.z) < 0;
+        if (!facing) {
+          if (!mt.two) continue;
+          nx = -nx; ny = -ny; nz = -nz;
+        }
+        var poly = [[E[a], E[a + 1], az], [E[b], E[b + 1], bz], [E[c], E[c + 1], c2z]];
+        if (!(inside(poly[0]) && inside(poly[1]) && inside(poly[2]))) {
+          poly = clipPoly(poly, 0, 0, 1, -cam.near);
+          if (poly.length >= 3) poly = clipPoly(poly, -1, 0, tx, 0);
+          if (poly.length >= 3) poly = clipPoly(poly, 1, 0, tx, 0);
+          if (poly.length >= 3) poly = clipPoly(poly, 0, -1, ty, 0);
+          if (poly.length >= 3) poly = clipPoly(poly, 0, 1, ty, 0);
+          if (poly.length < 3) continue;
+        }
+        var mx = (W[a] + W[b] + W[c]) / 3, my = (W[a + 1] + W[b + 1] + W[c + 1]) / 3, mz = (W[a + 2] + W[b + 2] + W[c + 2]) / 3;
+        // Faces are painted by their farthest corner, so a wide face under small things (a floor, a sea) goes first.
+        var depth = Math.max(az, bz, c2z);
+        var col = mt.colour;
+        if (base) {
+          var r = base[0], gg = base[1], bb = base[2];
+          if (g.c) {
+            r *= (g.c[a] + g.c[b] + g.c[c]) / 3;
+            gg *= (g.c[a + 1] + g.c[b + 1] + g.c[c + 1]) / 3;
+            bb *= (g.c[a + 2] + g.c[b + 2] + g.c[c + 2]) / 3;
+          }
+          if (!mt.unlit) {
+            var up = ny * 0.5 + 0.5;
+            var lr = ambG[0] + (ambS[0] - ambG[0]) * up, lg = ambG[1] + (ambS[1] - ambG[1]) * up, lb = ambG[2] + (ambS[2] - ambG[2]) * up;
+            if (sunC) {
+              var sd = Math.max(0, nx * sunD[0] + ny * sunD[1] + nz * sunD[2]);
+              lr += sunC[0] * sd; lg += sunC[1] * sd; lb += sunC[2] * sd;
+            }
+            // A lamp lights a face from the face's middle. A face much wider than the lamp reaches (a floor) would
+            // get one flat patch of light with a hard edge, so it gets none.
+            var wide = lamps.length ? Math.max((W[a] - mx) * (W[a] - mx) + (W[a + 1] - my) * (W[a + 1] - my) + (W[a + 2] - mz) * (W[a + 2] - mz), (W[b] - mx) * (W[b] - mx) + (W[b + 1] - my) * (W[b + 1] - my) + (W[b + 2] - mz) * (W[b + 2] - mz)) : 0;
+            for (var li = 0; li < lamps.length; li++) {
+              var L = lamps[li];
+              if (wide > L[6] * L[6] * 0.25) continue;
+              var dx = L[0] - mx, dy = L[1] - my, dz = L[2] - mz;
+              var dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+              var fall = clamp(1 - dl / L[6], 0, 1);
+              var hit = Math.max(0, (nx * dx + ny * dy + nz * dz) / dl) * fall * fall;
+              lr += L[3] * hit; lg += L[4] * hit; lb += L[5] * hit;
+            }
+            r *= lr; gg *= lg; bb *= lb;
+          }
+          if (glow) {
+            r += glow[0]; gg += glow[1]; bb += glow[2];
+          }
+          if (fogC) {
+            var far2 = Math.sqrt((mx - cam.x) * (mx - cam.x) + (my - cam.y) * (my - cam.y) + (mz - cam.z) * (mz - cam.z));
+            var ft = clamp((far2 - f.fog[1]) / (f.fog[2] - f.fog[1]), 0, 1);
+            r += (fogC[0] - r) * ft; gg += (fogC[1] - gg) * ft; bb += (fogC[2] - bb) * ft;
+          }
+          col = "#" + hex2(r) + hex2(gg) + hex2(bb) + aHex;
+        }
+        // On to the board; each point is pushed a hair out from the middle, so no gap shows between two faces.
+        var pts = [];
+        var sxm = 0, sym = 0;
+        for (k = 0; k < poly.length; k++) {
+          var qx = ox + (poly[k][0] * fl) / poly[k][2], qy = oy - (poly[k][1] * fl) / poly[k][2];
+          pts.push(qx, qy);
+          sxm += qx / poly.length;
+          sym += qy / poly.length;
+        }
+        var area = 0;
+        for (k = 0; k < poly.length; k++) {
+          var j = (k + 1) % poly.length;
+          area += pts[k * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[k * 2 + 1];
+        }
+        area = Math.abs(area) / 2;
+        if (area < 0.02) continue;
+        var sh = ["poly", col];
+        for (k = 0; k < poly.length; k++) {
+          var ex = pts[k * 2] - sxm, ey = pts[k * 2 + 1] - sym;
+          var el = Math.sqrt(ex * ex + ey * ey) || 1;
+          sh.push(r1(pts[k * 2] + (ex / el) * 0.35), r1(pts[k * 2 + 1] + (ey / el) * 0.35));
+        }
+        faces.push({ d: depth, a: area, s: sh });
+      }
+    }
+    if (faces.length > max) {
+      faces.sort(function (p, q) {
+        return q.a - p.a;
+      });
+      faces.length = max;
+    }
+    faces.sort(function (p, q) {
+      return q.d - p.d;
+    });
+    for (var fi = 0; fi < faces.length; fi++) out.push(faces[fi].s);
+    return out;
+  }
+  /** Where a point in the world lands on the board in a view: [x, y, depth], or null when it is behind the camera. */
+  function threeProject(shape, x, y, z) {
+    var e = threeEye(shape);
+    if (!e) return null;
+    var V = e.view;
+    var vx = V[0] * x + V[4] * y + V[8] * z + V[12], vy = V[1] * x + V[5] * y + V[9] * z + V[13], vz = V[2] * x + V[6] * y + V[10] * z + V[14];
+    if (vz < e.cam.near) return null;
+    var fl = e.h / 2 / e.ty;
+    return [e.x + e.w / 2 + (vx * fl) / vz, e.y + e.h / 2 - (vy * fl) / vz, vz];
+  }
+  /**
+   * The camera's line through a spot on the board (a tap), in a view's world: [x, y, z, dx, dy, dz], where it
+   * starts (the camera) and the way it goes (one unit long). Follow it to find what was tapped.
+   */
+  function threeRay(shape, bx, by) {
+    var e = threeEye(shape);
+    if (!e) return null;
+    var V = e.view;
+    var fl = e.h / 2 / e.ty;
+    var dx = (tNum(bx, 0) - e.x - e.w / 2) / fl, dy = -(tNum(by, 0) - e.y - e.h / 2) / fl;
+    var d = norm([V[0] * dx + V[1] * dy + V[2], V[4] * dx + V[5] * dy + V[6], V[8] * dx + V[9] * dy + V[10]]);
+    return [e.cam.x, e.cam.y, e.cam.z, d[0], d[1], d[2]];
+  }
+  /**
+   * Where a spot on the board (a tap) meets the ground at `height` in a view's world: [x, z], or null when the
+   * camera's line through that spot never reaches it.
+   */
+  function threeGround(shape, bx, by, height) {
+    var r = threeRay(shape, bx, by);
+    if (!r) return null;
+    var t = (tNum(height, 0) - r[1]) / r[4];
+    if (!isFinite(t) || t <= 0) return null;
+    return [r[0] + r[3] * t, r[2] + r[5] * t];
+  }
+  /** What is wrong with a "three" shape ("" when nothing is): the checker asks this of every view a game draws. */
+  function threeProblem(shape, pictures) {
+    if (!Array.isArray(shape) || shape[0] !== "three") return "it is not a three view";
+    for (var k = 1; k <= 4; k++) if (typeof shape[k] !== "number" || !isFinite(shape[k])) return "a three view needs x, y, a width and a height as numbers";
+    if (!(shape[3] > 0) || !(shape[4] > 0)) return "a three view needs a width and a height above 0";
+    var f = shape[5];
+    if (!f || typeof f !== "object" || f.kind !== "frame" || !Array.isArray(f.meshes)) return "a three view's sixth value must come from kit.three.view";
+    if (f.meshes.length > T_MAX_MESHES) return "a three view holds " + f.meshes.length + " meshes; at most " + T_MAX_MESHES;
+    var tris = 0;
+    var nums = ["x", "y", "z", "yaw", "pitch", "roll", "spin", "sx", "sy", "sz"];
+    for (k = 0; k < f.meshes.length; k++) {
+      var m = f.meshes[k];
+      if (!m || typeof m !== "object" || m.kind !== "mesh") return "a three view's mesh " + k + " was not made by kit.three.mesh";
+      var bad = geoProblem(m.g);
+      if (bad) return "a three view's mesh " + k + ": " + bad;
+      for (var q = 0; q < nums.length; q++) if (typeof m[nums[q]] !== "number" || !isFinite(m[nums[q]])) return "a three view's mesh " + k + " has a place, turn or scale that is not a number";
+      if (!m.m || m.m.kind !== "material") return "a three view's mesh " + k + " has no material";
+      if (m.m.map !== null && (!Array.isArray(pictures) || pictures.indexOf(m.m.map) < 0)) return "a three view's mesh " + k + " asks for a picture called " + JSON.stringify(String(m.m.map).slice(0, 40)) + ", and there is none in images/";
+      tris += m.g.i.length / 3;
+    }
+    if (tris > T_MAX_TRIS) return "a three view holds " + tris + " triangles; at most " + T_MAX_TRIS;
+    var c = f.cam;
+    var camBad = function (n) {
+      return typeof c[n] !== "number" || !isFinite(c[n]);
+    };
+    if (!c || typeof c !== "object" || ["x", "y", "z", "yaw", "pitch", "fov", "near", "far"].some(camBad)) return "a three view's camera must come from kit.three.camera";
+    return "";
+  }
+
+  var three = Object.freeze({
+    box: threeBox,
+    sphere: threeSphere,
+    cylinder: threeCylinder,
+    cone: threeCone,
+    plane: threePlane,
+    torus: threeTorus,
+    terrain: threeTerrain,
+    geometry: threeGeometry,
+    obj: threeObj,
+    facet: threeFacet,
+    material: threeMaterial,
+    mesh: threeMesh,
+    lamp: threeLamp,
+    camera: threeCamera,
+    view: threeView,
+    project: threeProject,
+    ray: threeRay,
+    ground: threeGround,
+    shapes: threeShapes,
+    read: threeRead,
+    problem: threeProblem,
+    tint: tint,
+    mix: mix,
+    max: Object.freeze({ triangles: T_MAX_TRIS, meshes: T_MAX_MESHES, points: T_MAX_POINTS, lamps: T_MAX_LAMPS, views: T_MAX_VIEWS, flat: T_FLAT }),
   });
 
   // ---- Effects and sound: kept in the state, so a game stays pure ----
@@ -1371,9 +2426,12 @@
   var WAVES = ["triangle", "square", "sawtooth", "sine"];
   // "C4 E4 G4:2 -" as [[hertz, beats], ...]: a note is a letter, an optional # or b, an octave from 1 to 7 and an
   // optional :beats; "-" is a rest. Anything else is left out.
+  var DRUMS = { kick: -1, snare: -2, hat: -3 };
   function voiceOf(text) {
     var out = [];
-    String(text).trim().split(/\s+/).slice(0, 256).forEach(function (tok) {
+    String(text).trim().split(/\s+/).slice(0, 257).forEach(function (tok) {
+      var drum = /^(kick|snare|hat)(?::(\d+(?:\.\d+)?))?$/.exec(tok);
+      if (drum) return out.push([DRUMS[drum[1]], clamp(Number(drum[2]) || 1, 0.25, 16)]);
       var m = /^([A-Ga-g])([#b]?)([1-7])(?::(\d+(?:\.\d+)?))?$/.exec(tok);
       var rest = /^-(?::(\d+(?:\.\d+)?))?$/.exec(tok);
       if (m) {
@@ -1398,7 +2456,12 @@
     }
     var key = JSON.stringify([tune, o.tempo, o.wave, o.volume, o.loop]);
     if (e.music && e.music.key === key) return s;
-    e.music = { key: key, n: ++e.n, voices: voices, tempo: clamp(Number(o.tempo) || 120, 40, 240), wave: WAVES.indexOf(o.wave) >= 0 ? o.wave : "triangle", volume: o.volume === undefined ? 0.5 : clamp(Number(o.volume) || 0, 0, 1), loop: o.loop !== false };
+    // A voice that starts with ~square (or another wave) plays in that wave, whatever the tune's own is.
+    var waves = (Array.isArray(tune) ? tune : [tune]).slice(0, 3).filter(function (v) { return voiceOf(v).length > 0; }).map(function (v) {
+      var m = /^\s*~([a-z]+)\s/.exec(String(v));
+      return m && WAVES.indexOf(m[1]) >= 0 ? m[1] : "";
+    });
+    e.music = { key: key, n: ++e.n, voices: voices, waves: waves, tempo: clamp(Number(o.tempo) || 120, 40, 240), wave: WAVES.indexOf(o.wave) >= 0 ? o.wave : "triangle", volume: o.volume === undefined ? 0.5 : clamp(Number(o.volume) || 0, 0, 1), loop: o.loop !== false };
     return s;
   }
 
@@ -1883,6 +2946,126 @@
   }
   var tween = Object.freeze({ to: tweenTo, step: tweenStep, at: tweenAt, done: tweenDone, clear: tweenClear });
 
+  // ---- Scenes: skies, light and weather from a few shapes ----
+
+  /** A hex colour as six digits, or null for a theme colour. */
+  function hex6(c) {
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c));
+    return m ? "#" + (m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]) : null;
+  }
+  /** A sky: a rect that fades from one colour at the top to another at the bottom. */
+  function sceneSky(w, h, top, bottom) {
+    return ["grad", 0, 0, w, h, top, bottom];
+  }
+  /** `count` stars over w by h that twinkle with the time t (in steps). The same stars for the same seed. */
+  function sceneStars(w, h, count, t, colour, seed) {
+    var out = [];
+    seed = Number(seed) || 1;
+    count = clamp(Math.floor(Number(count) || 0), 0, 120);
+    for (var i = 0; i < count; i++) {
+      var tw = 0.5 + 0.5 * Math.sin((Number(t) || 0) / 30 + hash(seed + i * 3.1) * 40);
+      out.push(["circle", Math.round(hash(seed + i) * w * 10) / 10, Math.round(hash(seed + i + 0.5) * h * 10) / 10, 0.4 + hash(seed + i * 7.7) * 0.9 * (0.6 + 0.4 * tw), fade(colour || "#ffffff", 0.35 + 0.65 * tw)]);
+    }
+    return out;
+  }
+  /**
+   * A ridge of hills as one shape, w wide, its top around `top` and its foot at `bottom`. `scroll` moves it sideways:
+   * pass the camera's x times a factor below 1 and far hills move slower than near ones. Options: height (how tall
+   * the hills are, 20), length (of a hill, 80), seed, step (the width of a segment, 8).
+   */
+  function sceneRidge(w, top, bottom, colour, scroll, o) {
+    o = o || {};
+    var amp = Number(o.height) || 20;
+    var len = Math.max(8, Number(o.length) || 80);
+    var seed = Number(o.seed) || 1;
+    var step = clamp(Number(o.step) || 8, 2, 64);
+    var pts = [0, bottom];
+    for (var x = 0; x <= w + step; x += step) {
+      var u = (x + (Number(scroll) || 0)) / len;
+      var y = Math.sin(u * 1.0 + seed * 1.7) * 0.5 + Math.sin(u * 2.3 + seed * 4.1) * 0.3 + Math.sin(u * 4.7 + seed * 9.3) * 0.2;
+      pts.push(Math.min(x, w), Math.round((top + amp * 0.5 - y * amp * 0.5) * 10) / 10);
+    }
+    pts.push(w, bottom);
+    return ["poly", colour].concat(pts);
+  }
+  /** Rain as short lines that fall with the time t. Options: colour, slant (pixels sideways per fall, -3), length (7), speed (6), seed. */
+  function sceneRain(w, h, count, t, o) {
+    o = o || {};
+    var out = [];
+    var seed = Number(o.seed) || 1;
+    var slant = o.slant === undefined ? -3 : Number(o.slant) || 0;
+    var len = Number(o.length) || 7;
+    var speed = Number(o.speed) || 6;
+    count = clamp(Math.floor(Number(count) || 0), 0, 150);
+    for (var i = 0; i < count; i++) {
+      var fall = ((Number(t) || 0) * speed * (0.7 + hash(seed + i * 2.3) * 0.6) + hash(seed + i) * (h + 40)) % (h + 40);
+      var x = (hash(seed + i * 5.9) * (w + 40) + (fall / len) * slant) % (w + 40) - 20;
+      if (x < -20) x += w + 40;
+      var y = fall - 20;
+      out.push(["line", Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round((x + slant) * 10) / 10, Math.round((y + len) * 10) / 10, o.colour || "#9fb6d480", 1]);
+    }
+    return out;
+  }
+  /** A light: a soft halo with a brighter heart. `strength` is 0 to 1. For lamps, fires, moons and magic. */
+  function sceneLight(x, y, r, colour, strength) {
+    strength = strength === undefined ? 0.8 : clamp(Number(strength) || 0, 0, 1);
+    return [["glow", x, y, r, colour, strength * 0.55], ["glow", x, y, r * 0.45, colour, strength]];
+  }
+  /** Darkness over the whole board, `amount` from 0 to 1: draw it before the lights. */
+  function sceneDark(w, h, amount, colour) {
+    return ["rect", 0, 0, w, h, fade(hex6(colour) || "#000814", clamp(Number(amount) || 0, 0, 1))];
+  }
+  var scene = Object.freeze({ sky: sceneSky, stars: sceneStars, ridge: sceneRidge, rain: sceneRain, light: sceneLight, dark: sceneDark });
+
+  // ---- Bots: a player written in code, for demos and for proof that a game can be finished ----
+
+  var BOT_KEYS = ["left", "right", "up", "down", "a", "back"];
+  /**
+   * Turns what a bot wants to hold into the input a step gets, the way a person's fingers would: a key that goes
+   * down is a hit once, and a pointer that goes down, moves and comes up gives hit, fromX, fromY and up. `memory` is
+   * an object kept between steps (start it as {}); `want` is { left, right, up, down, a, back, typed: "A", pointer: { x, y, down } }.
+   * The runtime and the checker call this for a game's bot(state); a test can too.
+   */
+  function botInput(memory, want) {
+    want = want && typeof want === "object" ? want : {};
+    if (!memory.held) {
+      memory.held = { left: false, right: false, up: false, down: false, a: false, back: false };
+      memory.ptr = { x: 0, y: 0, down: false, fromX: 0, fromY: 0 };
+    }
+    var out = { hit: {} };
+    BOT_KEYS.forEach(function (k) {
+      var on = want[k] === true;
+      out[k] = on;
+      out.hit[k] = on && !memory.held[k];
+      memory.held[k] = on;
+    });
+    var p = want.pointer && typeof want.pointer === "object" ? want.pointer : null;
+    var q = memory.ptr;
+    var was = q.down;
+    if (p) {
+      q.x = Number(p.x) || 0;
+      q.y = Number(p.y) || 0;
+    }
+    q.down = Boolean(p && p.down === true);
+    if (q.down && !was) {
+      q.fromX = q.x;
+      q.fromY = q.y;
+    }
+    out.pointer = { x: q.x, y: q.y, down: q.down, hit: q.down && !was, up: was && !q.down, fromX: q.fromX, fromY: q.fromY };
+    // A game with letters: true: the bot types one letter a step, as `typed`.
+    out.typed = typeof want.typed === "string" && /^[A-Za-z]$/.test(want.typed) ? want.typed.toUpperCase() : "";
+    return out;
+  }
+  /**
+   * For a bot that wants to press, not hold: gives `want` on one step and nothing on the next, so every press is a
+   * new hit. It counts in state.botBeat, which the game must leave alone.
+   */
+  function botPulse(s, want) {
+    s.botBeat = (Number(s.botBeat) || 0) + 1;
+    return s.botBeat % 2 === 1 ? want : {};
+  }
+  var bot = Object.freeze({ input: botInput, pulse: botPulse, keys: BOT_KEYS.slice() });
+
   // ---- Days and word lists (2.4) ----
   // start(rand, saved, info) gets info.day: today on the player's own calendar, as a count of days since 1 January
   // 2000 (day 0). It is a number the page hands in, like the random seed, so a game stays a pure function and the
@@ -1979,7 +3162,7 @@
   }
 
   var kit = {
-    version: 2.4,
+    version: 2.6,
     days: days,
     words: wordSet,
     part: dataPart,
@@ -1993,6 +3176,8 @@
     rules: rules,
     story: story,
     music: music,
+    scene: scene,
+    bot: bot,
     tween: tween,
     path: path,
     cells: cells,
@@ -2002,6 +3187,7 @@
     ui: ui,
     sounds: SOUNDS.slice(),
     d3: d3,
+    three: three,
     clamp: clamp,
     lerp: lerp,
     dist: dist,

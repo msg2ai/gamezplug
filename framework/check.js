@@ -4,7 +4,7 @@
 import vm from "node:vm";
 import { svgProblems } from "./svg.js";
 
-export const LIMITS = { code: 48_000, shapes: 4000, playSteps: 3600, playMs: 5000, data: 256_000, images: 24, imageBytes: 256_000 };
+export const LIMITS = { code: 48_000, shapes: 4000, playSteps: 3600, playMs: 5000, botSteps: 36_000, botMs: 10_000, data: 256_000, images: 24, imageBytes: 256_000 };
 export const CATEGORIES = [
   { id: "action", name: "Action" },
   { id: "adventure", name: "Adventure" },
@@ -190,7 +190,7 @@ var nextDay = function () { return { day: DAYS[dayAt++ % DAYS.length] }; };
 function rngOf(seed) { var a = seed >>> 0; return function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 var rng = rngOf(7), keys = rngOf(11);
 var out = [];
-var KINDS = { rect: 6, circle: 5, poly: 8, line: 6, text: 6, image: 6 };
+var KINDS = { rect: 6, circle: 5, poly: 8, line: 6, text: 6, glow: 5, grad: 7, image: 6, three: 6 };
 var report = { games: 1, overs: 0, best: 0, shapes: 0, saves: 0 };
 var lastSave;
 // state.save is what the game asks the page to keep: small plain data that start(rand, saved) gets back.
@@ -230,11 +230,20 @@ var look = function (list, at) {
   if (!Array.isArray(list)) return "draw(state) must return a list of shapes (step " + at + ").";
   if (list.length > ${LIMITS.shapes}) return "draw(state) returned " + list.length + " shapes; at most ${LIMITS.shapes} (step " + at + ").";
   report.shapes = Math.max(report.shapes, list.length);
+  var views = 0;
   for (var i = 0; i < list.length; i++) {
     var c = list[i];
-    if (!Array.isArray(c) || !KINDS[c[0]]) return "draw(state): shape " + i + " is not one of rect, circle, poly, line, text, image (step " + at + ").";
+    if (!Array.isArray(c) || !KINDS[c[0]]) return "draw(state): shape " + i + " is not one of rect, circle, poly, line, text, glow, grad, image, three (step " + at + ").";
     if (c.length < KINDS[c[0]]) return "draw(state): a " + c[0] + " needs at least " + KINDS[c[0]] + " values (step " + at + ").";
     if (c[0] === "image" && pictures.indexOf(c[1]) < 0) return "draw(state): there is no picture called " + JSON.stringify(String(c[1]).slice(0, 40)) + " in images/ (step " + at + ").";
+    // A 3D view (kit.three): its numbers, meshes and pictures are looked at, and how much it holds is counted.
+    if (c[0] === "three") {
+      if (++views > GamesKit.three.max.views) return "draw(state) returned " + views + " three views; at most " + GamesKit.three.max.views + " (step " + at + ").";
+      var wrong = GamesKit.three.problem(c, pictures);
+      if (wrong) return "draw(state): " + wrong + " (step " + at + ").";
+      var seen = GamesKit.three.read(c);
+      report.triangles = Math.max(report.triangles || 0, seen ? seen.tris : 0);
+    }
   }
   return "";
 };
@@ -293,6 +302,53 @@ return { problems: [], report: report };
   }
 }
 
+/**
+ * Lets the game's own bot play it, from a fresh start, through the same input a person gives (kit.bot.input), on two
+ * seeds. A game with a bot must be finished by it: `over` within ten minutes of game time. Returns the problems and,
+ * for the first seed, { won, score, steps }; `wins` counts the seeds it won.
+ */
+export function botProblems(code, kitJs, { data = "" } = {}) {
+  const play = `(function () {
+"use strict";
+var game = (function () { "use strict";
+${code}
+return game; })();
+function rngOf(seed) { var a = seed >>> 0; return function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+var gameData = ${JSON.stringify(typeof data === "string" ? data : "").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")};
+var g = game({ mode: "dark", kit: GamesKit, data: gameData });
+if (typeof g.bot !== "function") return { problems: g.bot === undefined ? [] : ["bot must be a function: bot(state, rand) returns what to hold."] };
+var report = null, wins = 0;
+var seeds = [7, 2026];
+for (var q = 0; q < seeds.length; q++) {
+  var rng = rngOf(seeds[q]);
+  var s = g.start(rng, null, { day: ${dayToday()} });
+  var mem = {};
+  var n = 0;
+  while (n < ${LIMITS.botSteps} && !s.over) {
+    var want = g.bot(s, rng);
+    if (want !== undefined && want !== null && typeof want !== "object") return { problems: ["bot(state) must return an object such as { right: true, a: true } (step " + n + ")."] };
+    s = g.step(s, GamesKit.bot.input(mem, want), rng) || s;
+    n++;
+  }
+  if (!s.over) return { problems: ["the bot did not finish a game in ten minutes of play (seed " + seeds[q] + "): it stopped at score " + (Number(s.score) || 0) + (s.status ? ", '" + String(s.status).slice(0, 48) + "'" : "") + "."] };
+  if (s.won === true) wins++;
+  if (!report) report = { won: s.won === true, score: Number(s.score) || 0, steps: n };
+}
+report.wins = wins;
+report.seeds = seeds.length;
+return { problems: [], report: report };
+})()`;
+  try {
+    const ctx = vm.createContext({});
+    vm.runInContext(kitJs, ctx, { timeout: 1000 });
+    const r = vm.runInContext(play, ctx, { timeout: LIMITS.botMs });
+    return { problems: Array.from(r.problems || [], (m) => "game.js: " + m), report: r.report ? { ...r.report } : undefined };
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    return { problems: ["game.js " + (/timed out/i.test(m) ? "took more than 10 seconds for its bot to play: a step or the bot is too slow." : "stopped while its bot played: " + m)] };
+  }
+}
+
 /** Today as a day number (days since 1 January 2000, as kit.days counts), for the days the checker plays. */
 function dayToday() {
   const d = new Date();
@@ -314,6 +370,7 @@ export function gameProblems({ folder, meta, code, cover, data = null, images = 
   out.push(...pics.problems);
   for (const f of extra) out.push(`${f} is not part of a game folder (${GAME_FILES.join(", ")} and images/).`);
   if (!out.length) out.push(...playProblems(code, kitJs, LIMITS.playSteps, { data: data ?? "", images: Object.keys(pics.images) }).problems);
+  if (!out.length) out.push(...botProblems(code, kitJs, { data: data ?? "" }).problems);
   return out;
 }
 

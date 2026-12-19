@@ -15,6 +15,16 @@ Games are code from contributors that runs inside other people's chats. Several 
    only when it is numbers, `true`, `false` and `null` under short plain names, 2,000 characters at most. It may hold
    no text, because a host can show what a card keeps to its AI model, and the game gets back a copy, checked the
    same way.
+   A game's pictures (`images/`) are data, not code: at most 24, PNG, JPEG or WebP, 256,000 bytes together.
+   The checker reads each file's header to see that it is the picture its name says. They are packed into the card as
+   `data:` addresses, so no network is opened for them, the game only ever names them, and the runtime paints them.
+   A game's bot is part of game.js and runs under the same checks; it is given the state and returns key and pointer
+   input, nothing more.
+   A 3D scene (`kit.three`) is data as well: numbers, colours and the names of the game's own pictures. The runtime
+   owns the WebGL context and its few fixed shaders. A game supplies no shader code, never sees the canvas or the
+   context, and cannot read a pixel back. The checker looks at every view a game draws (finite numbers, geometries
+   whose indexes stay inside their points, pictures that exist) and holds it to 20,000 triangles a frame. A model
+   (an .obj file's text in `data.txt`) is read into those same numbers by the kit, never run.
 2. **Static checks** (`framework/check.js`) refuse code that names the page, the network, timers, the clock,
    `eval`/`Function`, prototypes, constructors or escaped names, and artwork with scripts, styles or outside links.
 3. **A played check.** Every game is played for a minute in an empty `node:vm` context with a time limit.

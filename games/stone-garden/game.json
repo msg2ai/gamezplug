@@ -3,7 +3,7 @@
   "id": "stone-garden",
   "name": "Stone Garden",
   "summary": "A pushing puzzle in twelve gardens: stones onto gold plates, across ponds, over ice and through a gate.",
-  "description": "A gardener tends twelve walled gardens. Push each stone onto a gold plate. Stones only move when pushed, and a stone against a hedge or another stone will not budge.\n\nA stone pushed into a pond makes a path. On ice a stone slides until something stops it. Weight on the round switch lowers the gate, and the gate cannot rise under something standing in it.\n\nEvery garden gives up to three stars for a tidy solution, counted against the fewest moves possible. Stars and best move counts are kept, any move can be taken back, and the map lets you return to any garden you have opened.",
+  "description": "A gardener tends twelve walled gardens. Push each stone onto a gold plate. Stones only move when pushed, and a stone against a hedge or another stone will not budge.\n\nA stone pushed into a pond makes a path. On ice a stone slides until something stops it. Weight on the round switch lowers the gate, and the gate cannot rise under something standing in it.\n\nEvery garden gives up to three stars for a tidy solution, counted against the fewest moves possible. Stars and best move counts are kept, any move can be taken back, and the map lets you return to any garden you have opened.\n\nThe lawn, hedges, ponds and ice are painted pictures lit by soft glows, with a moonlit garden and a lantern in dark mode. Watch a demo to see every garden solved in the fewest moves.",
   "category": "puzzle",
   "tags": [
     "pushing",
@@ -18,7 +18,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "instructions": {
     "goal": "Push a stone onto every gold plate to tend a garden. Tend the twelfth to win, and come back for three stars in each.",

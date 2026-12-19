@@ -7,7 +7,7 @@
   "category": "arcade",
   "tags": ["maze", "chase", "retro", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "instructions": {
     "goal": "Collect every dew drop in the garden without touching a beetle. Clear the garden to start a faster night.",

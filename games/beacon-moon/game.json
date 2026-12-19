@@ -1,0 +1,35 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "beacon-moon",
+  "name": "Beacon Moon",
+  "summary": "Steer a little robot round a tiny moon in real 3D: light every beacon and keep out from under the meteors.",
+  "description": "Lumi is a small round robot on a very small moon, and the moon has gone dark. Lumi never stops walking: steer it over the hills and round the lakes to every beacon, and each one you pass lights up and throws its own warm light on the ground.\n\nThe game is in real 3D, drawn with WebGL. The moon turns under you as you go round it. The sun stays where it is, so one side lies in daylight and long shadows and the other in the dark, where only the beacons, the crystals and Lumi's own lamp shine. Meteors fall where a red ring shows, and light the ground as they come down.\n\nThere are three nights: dusk, deep night and the hour before dawn, each with more beacons and more meteors. Lumi's lander and the pine trees were modelled in Blender. On a device without WebGL the same game is painted with flat faces.",
+  "category": "arcade",
+  "tags": ["3d", "webgl", "blender", "keyboard", "touch", "levels"],
+  "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Light every beacon on the moon, three nights running. A meteor that lands on Lumi costs one of its three lives.",
+    "controls": [
+      { "keys": "Left and right", "does": "Steer Lumi, who never stops walking" },
+      { "keys": "Up", "does": "Hurry" },
+      { "keys": "Down", "does": "Go slowly" },
+      { "keys": "Tap or drag on the moon", "does": "Walk to that spot; tap the sky to turn that way" },
+      { "keys": "P or Escape", "does": "Pause" }
+    ],
+    "tips": [
+      "A red ring on the ground means a meteor is about to land there. Steer round it, or hurry through.",
+      "Beacons you have lit shine on the ground around them: on the dark side of the moon they show you the way.",
+      "The gold stardust is worth a little extra. Lives left at the end are worth a lot.",
+      "Watch a demo shows one way round all three nights."
+    ]
+  },
+  "theme": "nightfall",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 2,
+  "art": { "cover": "cover.svg", "alt": "A small round white robot with a glowing antenna on a tiny low-poly moon, among lit beacons with striped posts, glowing crystals and trees, while a meteor falls through a starry dusk sky" },
+  "prompts": ["Let's play Beacon Moon", "Open a 3D game", "Play the game on the tiny moon"],
+  "origin": ""
+}

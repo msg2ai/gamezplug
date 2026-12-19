@@ -2,13 +2,15 @@
 // described to the kit as four functions (moves, play, score, over); the kit looks ahead and picks. A keeper thinks a
 // little deeper on every step while its lantern hovers, so no step is slow. The round reached and the stars won are
 // kept (state.save), the falling lantern is a kit.tween and the tune (kit.music) lifts in the later rounds.
+// The festival is a picture (art/night, art/dusk) lit with glow shapes, and a bot of its own (a searcher that undoes
+// its moves and remembers positions) beats all five keepers: it is the demo.
 function game(ctx) {
   var kit = ctx.kit, T = kit.tween, S = kit.shape, FX = kit.fx;
   var W = 280, H = 310, COLS = 7, ROWS = 6, N = 42, CELL = 34, X0 = 21, Y0 = 94, ROUNDS = 5, HOVER = 72, R = 12;
   var dark = ctx.mode === "dark";
   var C = dark
-    ? { sky: ["#0a0f26", "#111838", "#1a2049", "#272658"], hill: "#141a3c", hill2: "#0f1430", star: "#ffffff", moon: "#fff3cf", rack: "#2c2547", edge: "#4a3f72", slot: "#0f1228", hook: "#6a5f96", ink: "#f6eedb", dim: "#a9a6c8", panel: "#161a36f2", bubble: "#232a52", dust: "#d8d2f0", shade: "#0f1228b0", pink: "#ff7aa8", guide: "#ffffff30", num: "#b9b4dc" }
-    : { sky: ["#fdeccd", "#fbdcc0", "#f5c9c0", "#e6bcd2"], hill: "#bfa2cc", hill2: "#a58fc2", star: "#ffffff", moon: "#fff8e6", rack: "#7d5167", edge: "#a26d86", slot: "#fbefdc", hook: "#5c3a4c", ink: "#3a2233", dim: "#7a6072", panel: "#fff7eaf2", bubble: "#fff7ea", dust: "#8a6a78", shade: "#fbefdcb8", pink: "#e2558a", guide: "#3a223330", num: "#f3dfe6" };
+    ? { sky: ["#0a0f26", "#111838", "#1a2049", "#272658"], star: "#ffffff", rack: "#2c2547", edge: "#4a3f72", hook: "#6a5f96", ink: "#f6eedb", dim: "#a9a6c8", panel: "#161a36f2", bubble: "#232a52", dust: "#d8d2f0", pink: "#ff7aa8", guide: "#ffffff30", num: "#b9b4dc" }
+    : { sky: ["#fdeccd", "#fbdcc0", "#f5c9c0", "#e6bcd2"], star: "#ffffff", rack: "#7d5167", edge: "#a26d86", hook: "#5c3a4c", ink: "#3a2233", dim: "#7a6072", panel: "#fff7eaf2", bubble: "#fff7ea", dust: "#8a6a78", pink: "#e2558a", guide: "#3a223330", num: "#f3dfe6" };
   var P = [null,
     dark ? { body: "#ffac33", core: "#ffe6a8", cap: "#8a4b12", halo: "#ffb648" } : { body: "#f08a00", core: "#ffdc8c", cap: "#7a3c08", halo: "#ff9d1c" },
     dark ? { body: "#35bdb2", core: "#c9f7f1", cap: "#0e4f58", halo: "#4fd0c4" } : { body: "#0f8f86", core: "#9be9df", cap: "#06454a", halo: "#12a79c" }];
@@ -143,6 +145,179 @@ function game(ctx) {
     },
   };
 
+  // ---- The bot ("Watch a demo", and the proof that all five keepers can be beaten). It is a player like any other:
+  // it reads the rack and presses left, right and Drop. It searches deeper than a keeper for less work: one board
+  // with undo instead of a copy per move, a memory of the positions it has weighed (two numbers name a position),
+  // and forced replies that cost no depth. It thinks a little on every step of its turn, so no step is slow.
+  var WIN = 30000, BITS = 18, QB = [], QH = [], QL = [[], [], []], QN = 0, QE = 0, QC = 0, QX = false, QM = -1, QA = 0, QK = 0, QCAP = 0;
+  var ZOB = null, TK = null, TV = null, TD = null, VT = [0, 1, 4, 0, 0];
+  // What line l is worth with a and b lanterns of the two sides on it (the same sums as worth() above).
+  function val(a, b, l) {
+    if (a && b) return 0;
+    if (a === 3) return Math.floor(free(QB, LINES[l]) / COLS) % 2 ? 34 : 18;
+    if (b === 3) return Math.floor(free(QB, LINES[l]) / COLS) % 2 ? -18 : -34;
+    return VT[a] - VT[b];
+  }
+  function qput(c, who) {
+    var at = QH[c] * COLS + c, th = THRU[at], k = (at * 2 + who - 1) * 2, mine = QL[who], l1 = QL[1], l2 = QL[2];
+    for (var i = 0; i < th.length; i++) {
+      var l = th[i], was = val(l1[l], l2[l], l);
+      mine[l]++;
+      QB[at] = who;
+      QE += val(l1[l], l2[l], l) - was;
+      QB[at] = 0;
+    }
+    QB[at] = who;
+    QH[c]--;
+    QN++;
+    QA ^= ZOB[k];
+    QK ^= ZOB[k + 1];
+  }
+  function qtake(c, who) {
+    var at = ++QH[c] * COLS + c, th = THRU[at], mine = QL[who];
+    for (var i = 0; i < th.length; i++) mine[th[i]]--;
+    QB[at] = 0;
+    QN--;
+  }
+  // Whether a lantern on the empty hook `at` makes four for the side whose line counts are `mine`.
+  function qwin(at, mine, yours) {
+    var th = THRU[at];
+    for (var i = 0; i < th.length; i++) if (mine[th[i]] === 3 && !yours[th[i]]) return true;
+    return false;
+  }
+  // zug() for the bot's board.
+  function qzug() {
+    var o1 = 0, o2 = 0, e2 = 0, l1 = QL[1], l2 = QL[2];
+    for (var c = 0; c < COLS; c++) {
+      for (var r = QH[c] - 1; r >= 0; r--) {
+        var at = r * COLS + c;
+        if (qwin(at, l1, l2)) { if (r % 2) o1++; break; }
+        if (qwin(at, l2, l1)) { if (r % 2) o2++; else e2++; break; }
+      }
+    }
+    return o1 > o2 ? ZUG : o2 > o1 ? -ZUG : !o1 && e2 ? -ZUG : 0;
+  }
+  function seek(who, d, lo, hi, ply) {
+    if (QN >= N) return 0;
+    if (++QC > QCAP) { QX = true; return 0; }
+    var opp = 3 - who, mine = QL[who], yours = QL[opp], c, i, at, block = -1, two = false, th, l;
+    for (c = 0; c < COLS; c++) {
+      if (QH[c] < 0) continue;
+      th = THRU[QH[c] * COLS + c];
+      for (i = 0; i < th.length; i++) {
+        l = th[i];
+        if (mine[l] === 3) { if (!yours[l]) { if (!ply) QM = c; return WIN - ply; } }
+        else if (yours[l] === 3 && !mine[l] && block !== c) { if (block >= 0) two = true; block = c; }
+      }
+    }
+    if (two && ply) return ply + 1 - WIN;
+    if (d <= 0 && block < 0) {
+      // The worth of the rack as it stands; who gets the last hooks is only worked out when it could matter.
+      var e = who === 1 ? QE : -QE;
+      if (e - ZUG >= hi) return e - ZUG;
+      if (e + ZUG <= lo) return e + ZUG;
+      return who === 1 ? e + qzug() : e - qzug();
+    }
+    var slot = QA & ((1 << BITS) - 1), first = -1, lo0 = lo;
+    if (TK[slot] === QK && TD[slot]) {
+      var td = TD[slot], tv = TV[slot], f = td & 3;
+      first = (td >> 2) & 7;
+      if (td >> 5 > d && ply) {
+        if (f === 1 || (f === 2 && tv >= hi) || (f === 3 && tv <= lo)) return tv;
+      }
+    }
+    var best = -WIN * 2, move = -1, e0 = QE, a0 = QA, k0 = QK, tried = 0;
+    for (i = -1; i < COLS; i++) {
+      c = i < 0 ? first : ORDER[i];
+      if (c < 0 || (i >= 0 && c === first) || QH[c] < 0 || (block >= 0 && c !== block)) continue;
+      at = QH[c] * COLS + c;
+      // Never hang a lantern right under the other side's four.
+      if (block < 0 && at >= COLS && qwin(at - COLS, yours, mine)) continue;
+      tried++;
+      qput(c, who);
+      var v = -seek(opp, block >= 0 ? d : d - 1, -hi, -lo, ply + 1);
+      qtake(c, who);
+      QE = e0; QA = a0; QK = k0;
+      if (QX) return 0;
+      if (v > best) { best = v; move = c; }
+      if (v > lo) lo = v;
+      if (lo >= hi) break;
+    }
+    if (!tried) {
+      // Every free hook sets the other side up: the game is lost, any hook will do.
+      if (!ply) for (c = 0; c < COLS; c++) if (QH[c] >= 0) QM = c;
+      return ply + 1 - WIN;
+    }
+    if (!ply) QM = move;
+    TK[slot] = QK;
+    TV[slot] = best;
+    TD[slot] = (Math.max(d, 0) + 1) << 5 | move << 2 | (best <= lo0 ? 3 : best >= hi ? 2 : 1);
+    return best;
+  }
+  // One look `depth` turns ahead for side 1: null when it ran out of positions before it finished. A fresh look
+  // forgets what the last turn remembered, so what the bot plays depends on the rack alone.
+  function study(b, depth, cap, fresh) {
+    var i, z = 20260611;
+    if (!ZOB) {
+      ZOB = [];
+      for (i = 0; i < N * 4; i++) { z = (Math.imul(z, 1103515245) + 12345) | 0; ZOB.push(z ^ (z >>> 15)); }
+      TK = new Int32Array(1 << BITS);
+      TV = new Int32Array(1 << BITS);
+      TD = new Int32Array(1 << BITS);
+    }
+    QN = 0; QA = 0; QK = 0; QC = 0; QE = 0; QX = false; QCAP = cap;
+    for (i = 0; i < N; i++) QB[i] = 0;
+    for (i = 0; i < LINES.length; i++) QL[1][i] = QL[2][i] = 0;
+    for (i = 0; i < COLS; i++) QH[i] = ROWS - 1;
+    for (var r = ROWS - 1; r >= 0; r--) for (i = 0; i < COLS; i++) if (b[r * COLS + i]) qput(i, b[r * COLS + i]);
+    if (fresh) { TK.fill(0); TD.fill(0); }
+    var v = seek(1, depth, -WIN * 2, WIN * 2, 0);
+    return QX ? null : v;
+  }
+  // The opening by heart: what this same search chooses for the first five lanterns, for every run of answers, worked
+  // out once so that those turns cost nothing (it plays the same with LEVELS = 0, only slower; no keeper was asked).
+  // One number from 0 to 7 for each run of answers (7: not kept, think), two a letter.
+  var BOOK = "zHbjGkqqtzprGlBjyjx9sshrpsAacd99imiqzkzF999d99qArcd99rbrzxsArzrHkd9rqsrrrrrzrzsrjAjrzKzktRtlHBAiiiGjBGGiaGbtxiliyBAxAAxkpFbIAcckxbAAAkj9zp1pxybgrzjyAbrrjrrrrrrqsHFxarjrjqilrHrbd99qjqcd99F99hzir4008d99-------------------------------------------------gHljBiqAABAAsArrriqlIAAyY------------------------------------------------fa99rjrjqlIqliqrsrrjrHHGj-----------------------------------yy1W----------imiyAIASSSjOiirHrjOiiijiW----------GyAV----------ACBINJceSFyQIc4208550400orsrrzrbb99bac99rbrzrrrsrr3rrrprr3rb550rbrrrqrrHrX----------IxcW----------SSSQSSCrjrPSKirjrrrsrrtrPSSCSSSrrqrIAcrrsrrjrrrprSSSAAIAJHtlIImksiRSSClHqJJJHHIPGJJGAAzIJJHSKPHJJHrsszsrzJJlJJJHIJzsGsrrzrRraijjhNQzJijib9yiijGipjiJJltryrlJkGJJHrzrtqqiJJRdd99imiqzyrF999d99iiiad99AzBqrurzaozkAkrzrHrorsGsiqijajpOzisigiipqrrjrjqqrF99xAAAF999d99AyAA000F99prsArzrrrsBAAzsyk3sBHAzsAqasGrorrjrziyirKkrrorkhjad99AAAcd99F99pjkr4008d99199xssspjrbb99Aaxpjsrx99xArBcAzAkIJzAzch32BBzzIs3pjrjizzib9a899x99hrrirqqbb991b08899ijiac994bdbb99pczh000kjiy88yp99haii200ortrrzrrrqrHiaqrsr300g000AyCAIs3GylAp4k3q9oiiirag+----------cidW----------r3rrrprr3rb550rbrrrqrrHrrrqrrjrHrHJJGIHFJHrjrrrqrSSea550SSQGG2id5EEa1dihgW----------licY----------AAzA000rbrz000300giii400U----------QlkY----------------------------------DbcbrzrrrqrkApcypArzrHJJI-------------------------------------------------ikiaypAsrrjqiiihiqAkxz9z+-------------------------------------------------", LEVELS = 5;
+  var ALPHA = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ+-";
+  function byHeart(seq) {
+    var at = 0, i;
+    if (seq.length >= LEVELS) return 7;
+    for (i = 0; i < seq.length; i++) at += Math.round(Math.pow(COLS, i));
+    var k = 0;
+    for (i = 0; i < seq.length; i++) k = k * COLS + seq[i];
+    var ch = ALPHA.indexOf(BOOK.charAt((at + k) >> 1));
+    return ch < 0 ? 7 : (at + k) % 2 ? ch >> 3 : ch & 7;
+  }
+  var BOT = { step: 20000, all: 80000, wait: 26 };
+  function bot(s) {
+    if (s.over) return {};
+    if (s.ph === 3) return s.pt > (s.res ? 215 : 110) && s.pt % 30 === 0 ? { a: true } : {};
+    if (s.ph !== 0) { s.botN = -1; return {}; }
+    var n = s.pos.n, b = s.pos.b;
+    if (s.botN !== n) {
+      // A new turn: the opening is played by heart for as long as the game has followed it, then it is thought out.
+      s.botN = n; s.botD = 1; s.botM = -1; s.botT = 0; s.botC = 0; s.botR = false;
+      if (!n) s.botQ = [];
+      else if (s.botQ) s.botQ.push(s.last % COLS);
+      var m = s.botQ && s.botQ.length * 2 === n ? byHeart(s.botQ) : 7;
+      if (m < 7 && !b[m]) { s.botM = m; s.botR = true; }
+      else s.botQ = null;
+    }
+    s.botT++;
+    if (!s.botR) {
+      var v = study(b, s.botD, BOT.step, !s.botC);
+      s.botC += QC;
+      if (v !== null) { s.botM = QM; s.botD++; }
+      // A look that ran out of positions is taken up again on the next step: what it found is remembered.
+      if ((v !== null && Math.abs(v) > WIN - 100) || s.botD > N - n || s.botC >= BOT.all) s.botR = true;
+      if (s.botM < 0) s.botR = false;
+      return {};
+    }
+    if (s.botT < BOT.wait || s.botT % 7) return {};
+    if (s.col === s.botM) return { a: true };
+    return s.col < s.botM ? { right: true } : { left: true };
+  }
+
   function cxOf(c) { return X0 + c * CELL + CELL / 2; }
   function cyOf(r) { return Y0 + r * CELL + CELL / 2; }
   function say(s, text, mood, secs) {
@@ -161,7 +336,7 @@ function game(ctx) {
       "- E4 - E4 - E4 - E4 - D4 - D4 - D4 - D4 - C4 - C4 - C4 - C4 - D4 - D4 - E4 - E4"], 114],
     [["A4:0.5 C5:0.5 E5 D5 C5 A4:0.5 C5:0.5 D5 E5:2 G5 E5 D5 C5:0.5 D5:0.5 E5 D5:2 A4:0.5 C5:0.5 E5 G5 A5 G5:0.5 E5:0.5 D5 C5:2 D5 E5 G5 E5:0.5 D5:0.5 C5 A4:2",
       "A2 A3 E3 A3 A2 A3 E3 A3 G2 G3 D3 G3 G2 G3 D3 G3 F2 F3 C3 F3 F2 F3 C3 F3 G2 G3 D3 G3 A2 A3 E3:2",
-      "- E4 - E4 - E4 - E4 - D4 - D4 - D4 - D4 - C4 - C4 - C4 - C4 - D4 - D4 - E4 - E4"], 128],
+      "kick hat snare hat kick hat snare hat kick hat snare hat kick hat snare hat kick hat snare hat kick hat snare hat kick hat snare hat kick kick snare:2"], 128],
   ];
   function deal(s, round) {
     s.round = s.level = round;
@@ -244,7 +419,7 @@ function game(ctx) {
   // A lantern: side 1 is round and amber, side 2 is square and teal, so shape tells them apart as well as colour.
   function lamp(out, x, y, who, o) {
     var p = P[who], q = o.q || 0, rx = R * (1 + q), ry = R * (1 - q), a = o.ghost ? "55" : "";
-    if (!o.ghost) out.push(S.circle(x, y, R * 1.38 + (o.glow || 0), p.halo + (o.bright ? "66" : dark ? "38" : "30")));
+    if (!o.ghost) (o.under || out).push(S.glow(x, y, R * 2.1 + (o.glow || 0) * (o.bright ? 1.2 : 2), o.bright ? p.core : p.halo, o.bright ? 0.8 : dark ? 0.6 : 0.55));
     out.push(S.rect(x - 4, y - ry - 2, 8, 3.5, p.cap + a, 1));
     out.push(S.rect(x - 3, y + ry - 1.5, 6, 3.5, p.cap + a, 1));
     if (who === 1) {
@@ -267,7 +442,7 @@ function game(ctx) {
   function face(out, s, x, y) {
     var p = P[2], look = s.ph === 2 ? kit.clamp((s.ox - 140) / 60, -1.6, 1.6) : 0, blink = s.t % 190 < 6 || s.mood === 3;
     y += s.ph === 2 ? Math.sin(s.t / 6) : Math.sin(s.t / 30) * 0.6;
-    out.push(S.circle(x, y, 17, p.halo + "30"));
+    out.push(S.glow(x, y, 27 + (s.ph === 2 ? Math.sin(s.t / 6) * 3 : 0), p.halo, s.ph === 2 ? 0.75 : 0.5));
     out.push(S.rect(x - 5, y - 15, 10, 4, p.cap, 1.5));
     out.push(S.rect(x - 12, y - 12, 24, 24, p.body, 6));
     out.push(S.rect(x - 9, y - 9, 18, 18, p.core, 4));
@@ -436,28 +611,31 @@ function game(ctx) {
       }
       return s;
     },
+    bot: bot,
     draw: function (s) {
       var out = [], i, t = s.t, b = s.pos.b, name = NAMES[s.round - 1];
-      // The night: sky, stars, a moon, hills with far lights, and paper lanterns rising.
-      for (i = 0; i < 4; i++) out.push(S.rect(0, i * 26, W, i === 3 ? H : 27, C.sky[i]));
-      if (dark) for (i = 0; i < 16; i++) out.push(S.circle((i * 67 + 13) % W, (i * 29 + 7) % 62, (i % 3 ? 0.6 : 1) + (Math.sin(t / 22 + i * 2.1) > 0.6 ? 0.4 : 0), C.star));
-      out.push(S.circle(250, 62, 8, C.moon));
-      out.push(S.circle(254, 59, 7.2, C.sky[2]));
-      out.push(S.poly(C.hill, [0, 96, 0, 70, 40, 58, 86, 72, 130, 62, 180, 74, 226, 60, W, 72, W, 96]));
-      out.push(S.poly(C.hill2, [0, 96, 0, 80, 60, 72, 120, 82, 170, 74, 230, 84, W, 76, W, 96]));
+      // The backdrop is a picture (festival night, or dusk in light mode) with the rack painted into it; plain
+      // colours lie underneath until it has loaded. On top: twinkling stars and paper lanterns rising with their light.
+      out.push(S.grad(0, 0, W, H, C.sky[0], C.sky[3]));
+      out.push(S.rect(X0 - 8, Y0 - 7, COLS * CELL + 16, ROWS * CELL + 14, C.rack, 12));
+      out.push(S.image(dark ? "night" : "dusk", 0, 0, W, H));
+      if (dark) kit.scene.stars(W, 56, 12, t, C.star, 5).forEach(function (q) { out.push(q); });
       for (i = 0; i < 6; i++) {
-        var per = 900 + i * 130, f = ((t + i * 211) % per) / per;
-        out.push(S.rect(18 + i * 47 + Math.sin(t / 90 + i) * 6, 92 - f * 100, 4, 5, (i % 2 ? P[1].halo : C.pink) + (f < 0.1 || f > 0.85 ? "40" : "90"), 1.5));
+        var per = 900 + i * 130, f = ((t + i * 211) % per) / per, fx = 18 + i * 47 + Math.sin(t / 90 + i) * 6, fy = 92 - f * 100;
+        var fa = f < 0.1 ? f * 10 : f > 0.8 ? (1 - f) * 5 : 1, fc = i % 2 ? P[1].halo : C.pink;
+        out.push(S.glow(fx + 2, fy + 2.5, 9, fc, fa * (0.5 + Math.sin(t / 9 + i * 2) * 0.12)));
+        out.push(S.rect(fx, fy, 4, 5, fc + (fa < 0.5 ? "50" : "c0"), 1.5));
       }
-      // The string of festival lights along the top.
+      // The string of festival lights along the top: every bulb throws real light, and they chase when a round is won.
       var fest = s.ph === 4 || (s.ph === 3 && s.res === 1 && s.pt > 46);
       for (i = 0; i <= 10; i++) {
         var sx = i * 28, sy = 3 + Math.sin(i / 10 * Math.PI) * 7;
         if (i < 10) out.push(S.line(sx, sy, sx + 28, 3 + Math.sin((i + 1) / 10 * Math.PI) * 7, C.hook, 1));
         if (i > 0 && i < 10) {
           var sc = [P[1].body, C.pink, P[2].body][i % 3], sw = Math.sin(t / 40 + i) * 0.9, on = fest ? Math.floor(t / 6 + i) % 2 === 0 : (t + i * 37) % 173 > 5;
-          if (on) out.push(S.circle(sx + sw, sy + 5, 5.5, sc + "40"));
+          if (on) out.push(S.glow(sx + sw, sy + 5, fest ? 17 : 13 + Math.sin(t / 17 + i * 1.3), sc, dark ? 0.7 : 0.6));
           out.push(S.rect(sx - 2.5 + sw, sy + 2, 5, 6, sc, 2));
+          if (on) out.push(S.rect(sx - 1 + sw, sy + 3.2, 2, 3, "#ffffffa0", 1));
         }
       }
       // The keeper, what it says, and the five rounds with the stars won.
@@ -472,8 +650,8 @@ function game(ctx) {
       }
       for (i = 0; i < ROUNDS; i++) {
         var tx = 184 + i * 21, done = i < s.round - 1 || (i === s.round - 1 && s.res === 1 && s.pt > 46) || s.ph === 4;
-        if (i === s.round - 1 && !done) out.push(S.circle(tx, 34, 9 + Math.sin(t / 10) * 0.8, P[1].halo + "55"));
-        out.push(S.circle(tx, 34, 7, done ? P[1].body : C.rack));
+        if (i === s.round - 1 && !done) out.push(S.glow(tx, 34, 15 + Math.sin(t / 10) * 1.5, P[1].halo, 0.85));
+        out.push(S.circle(tx, 34, 7, done ? P[1].body : dark ? C.edge : C.rack));
         out.push(S.text(tx, 34.5, String(i + 1), done ? P[1].cap : C.num, 8));
         for (var k = 0; k < 3; k++) out.push(star(tx - 6 + k * 6, 48, 2.8, k < s.m[i] ? P[1].body : C.dim + "55"));
       }
@@ -489,18 +667,8 @@ function game(ctx) {
           out.push(S.poly(C.ink, [s.cx + 20 + pu, HOVER - 6, s.cx + 14 + pu, HOVER - 11, s.cx + 14 + pu, HOVER - 1]));
         }
       } else if (s.ph === 2) lamp(out, s.ox, HOVER - 6 + Math.sin(t / 5) * 1.5, 2, { glow: 1.5 });
-      // The rack and its hooks.
-      out.push(S.rect(0, 303, W, 8, C.hill2));
-      out.push(S.rect(X0 + 10, 296, 12, 12, C.edge, 2));
-      out.push(S.rect(X0 + COLS * CELL - 22, 296, 12, 12, C.edge, 2));
-      out.push(S.rect(X0 - 8, Y0 - 7, COLS * CELL + 16, ROWS * CELL + 14, C.edge, 12));
-      out.push(S.rect(X0 - 6, Y0 - 5, COLS * CELL + 12, ROWS * CELL + 10, C.rack, 10));
-      if (mineUp) out.push(S.rect(s.cx - CELL / 2 + 1, Y0 - 3, CELL - 2, ROWS * CELL + 6, dark ? "#ffffff12" : "#ffffff30", 8));
-      for (i = 0; i < N; i++) {
-        var hx = cxOf(i % COLS), hy = cyOf(Math.floor(i / COLS));
-        out.push(S.circle(hx, hy, 14.5, C.slot));
-        if (!b[i]) out.push(S.line(hx, hy - 14.5, hx, hy - 9, C.hook, 1.5));
-      }
+      // The rack is in the picture; the chosen column is lit.
+      if (mineUp) out.push(S.grad(s.cx - CELL / 2 + 1, Y0 - 3, CELL - 2, ROWS * CELL + 6, dark ? "#ffffff24" : "#ffffff50", dark ? "#ffffff08" : "#ffffff18", 8));
       // Where the lantern will land, and the marks of the early rounds: a star where four can be made, ! where the
       // keeper must be stopped.
       if (mineUp && row >= 0) lamp(out, cxOf(s.col), cyOf(row), 1, { ghost: true });
@@ -508,30 +676,34 @@ function game(ctx) {
         cols.forEach(function (c) {
           var r = rowFor(b, c), mx = cxOf(c), my = cyOf(r), pulse = 11 + Math.sin(t / 7) * 2;
           if (r < 0) return;
-          out.push(S.circle(mx, my, pulse, P[who].halo + "50"));
+          out.push(S.glow(mx, my, pulse * 1.7, P[who].halo, 0.8));
           if (who === 1) out.push(star(mx, my, 6, P[1].cap));
           else out.push(S.text(mx, my + 0.5, "!", C.ink, 15));
         });
       };
       if (mineUp) { mark(s.hb, 2); mark(s.hw, 1); }
-      // The lanterns: each glows and flickers on its own; the last one falls, hops and sways.
-      var after = s.ph >= 3 && s.res > 0 && s.pt > 46, hop = T.at(s, "hop", 0), age = t - s.landT;
+      // The lanterns: each glows and flickers on its own and lights the wood around it; the last one falls, hops and
+      // sways. Light first, then the lanterns, so every one stays crisp. When a round ends night falls over the
+      // rack and only the four in a row stay lit.
+      var after = s.ph >= 3 && s.res > 0 && s.pt > 46, hop = T.at(s, "hop", 0), age = t - s.landT, body = [], four = [];
       if (s.ph === 4) after = true;
       for (i = 0; i < N; i++) {
         var v = b[i];
         if (!v) continue;
-        var x = cxOf(i % COLS), y = cyOf(Math.floor(i / COLS)), o = { glow: Math.sin(t * 0.11 + i * 1.7) * 1.1, dip: (t + i * 53) % 211 < 5 };
+        var x = cxOf(i % COLS), y = cyOf(Math.floor(i / COLS)), o = { glow: Math.sin(t * 0.11 + i * 1.7) * 1.1, dip: (t + i * 53) % 211 < 5, under: out };
         var inLine = s.line && s.line.indexOf(i) >= 0 && s.line.indexOf(i) < s.lit;
         if (i === s.last) {
           if (s.ph === 1 && !T.done(s, "drop")) { y = T.at(s, "drop"); o.q = -0.12; }
           else if (hop > 0) { y -= Math.abs(Math.sin((1 - hop) * Math.PI * 2)) * 6 * hop; o.q = hop * hop * 0.28; }
           if (age < 80) x += Math.sin(age / 4.5) * 2 * (1 - age / 80);
         }
-        if (inLine) { o.bright = true; o.glow = 3 + Math.sin(t / 5 + i) * 2; o.dip = false; }
-        lamp(out, x, y, v, o);
-        if (inLine) out.push(S.circle(x, y, 3, "#ffffff"));
-        else if (after) out.push(S.circle(x, y, 14.5, C.shade));
+        if (inLine) { o.bright = true; o.glow = 3 + Math.sin(t / 5 + i) * 2; o.dip = false; o.under = four; }
+        lamp(inLine ? four : body, x, y, v, o);
+        if (inLine) four.push(S.circle(x, y, 3, "#ffffff"));
       }
+      body.forEach(function (q) { out.push(q); });
+      if (after) out.push(kit.scene.dark(W, H, (s.ph === 4 ? 1 : kit.clamp((s.pt - 46) / 40, 0, 1)) * (dark ? 0.62 : 0.4), dark ? "#03040e" : "#4a2a44"));
+      four.forEach(function (q) { out.push(q); });
       // The line through the four.
       if (s.line && s.lit >= 4) {
         var a0 = s.line[0], a1 = s.line[3], g = s.ph === 4 ? 1 : kit.clamp((s.pt - 36) / 10, 0, 1);

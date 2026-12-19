@@ -12,5 +12,12 @@ each.
 - Aiming: `pointer: true`, a drag that can start anywhere on the board (the finger never covers the marble), or the
   arrows and the action key. Keyboard aim moves in whole degrees and twentieths of the power, so a shot can be
   written down and replayed.
-- Every table was solved by a script that drives the game function with key presses only.
-- Game and cover art: made for this repository, MIT.
+- Pictures: `images/table-dark.webp`, `images/table-light.webp` (the rail and the felt, one for each mode) and
+  `images/bits.webp` (a sheet of eight pieces: bell, ringing bell, spring post, stone, marble, its gloss, a hole, a
+  star). Their sources are `artwork/marble-chimes/*.svg`; `npm run art -- marble-chimes` draws them again. The
+  marble is three layers: the glass, a twist of two discs that turns with the roll, and the gloss on top. The light
+  of a ringing bell is a `glow` shape over the picture; the aim line, the trail and the counters stay shapes.
+- The bot (`bot`) is the demo and the proof: a stored three-star line for every table, as angle and power pairs,
+  played with the same keys as a person (turn, set the power, wait a beat, shoot). It clears all ten tables with 30
+  of 30 stars in about 7,500 steps (two minutes).
+- Game, pictures and cover art: made for this repository, MIT.

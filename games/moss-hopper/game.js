@@ -1,18 +1,20 @@
 // Moss Hopper: a platformer in five hand-drawn valleys. The frog is a kit.physics body, each valley a kit.tiles map
 // written as rows of text (below), and every creature a kit.pixel sprite. Fireflies chain into combos, three moss
 // stars hide in each valley, and the valley reached and the stars found are kept in state.save.
+// Behind the tiles are painted pictures (art/, from artwork/moss-hopper/*.svg) in two layers, lit with kit.scene and
+// glows; the bot at the end plays a whole run for the demo.
 //
 // The rows: # ground, - plank, ^ thorns, S the start, D the door, o firefly, * moss star, b beetle, u spiky urchin,
 // z and x dragonflies (bobbing up and down, gliding side to side), m bounce mushroom, h H lily pads that drift
 // right and back (4 and 6 tiles), v a lily pad that rises and sinks (4 tiles).
 function game(ctx) {
-  var kit = ctx.kit, B = kit.physics, M = kit.tiles, P = kit.pixel, S = kit.shape, mix = kit.d3.mix, clamp = kit.clamp, lerp = kit.lerp;
+  var kit = ctx.kit, K = kit.scene, B = kit.physics, M = kit.tiles, P = kit.pixel, S = kit.shape, mix = kit.d3.mix, clamp = kit.clamp, lerp = kit.lerp;
   var W = 240, H = 208, T = 16, RUN = 115, JUMP = 440, GRAVITY = 1400, BOING = 600, NL = 5, PI = Math.PI;
   var dark = ctx.mode === "dark";
   var C = dark
     ? { soil: "#3a2f4a", soil2: "#2f2640", grass: "#5fd38a", grass2: "#37996a", plank: "#b98a5a", plank2: "#7d5a3c", water: "#16264f", wave: "#3a5aa0", thorn: "#d9c9ee", thorn2: "#8f79b0", orb: "#f4ecc8", base: "#17363a", pad: "#58c7a0", pad2: "#2f8f78" }
     : { soil: "#8a6a4f", soil2: "#775a43", grass: "#4fbf6a", grass2: "#2f8f4c", plank: "#b9864a", plank2: "#8f6233", water: "#5aa9d6", wave: "#bfe6f5", thorn: "#6b3a66", thorn2: "#a8749e", orb: "#fff7d0", base: "#3f8f6a", pad: "#2fae86", pad2: "#1f7d62" };
-  var GOLD = "#ffd84a", GOLD2 = "#a86a12", GLOW = "#ffe976", POP = dark ? GLOW : "#8a5200", POP2 = dark ? "#ffffff" : "#3a2440";
+  var GOLD = "#ffd84a", GOLD2 = "#a86a12", GLOW = "#ffe976", POP = dark ? GLOW : "#8a5200", POP2 = dark ? "#ffffff" : "#3a2440", MIST = dark ? "#9fb8ff" : "#ffffff";
   // Each valley's sky: [night sky, night horizon, day sky, day horizon].
   var SKY = [["#141a33", "#232c52", "#bfe6f5", "#e3f4f0"], ["#1a1636", "#35264f", "#f6dcb8", "#fbeed8"], ["#0e2030", "#17384a", "#b9e6e0", "#dff5ee"], ["#221430", "#48233f", "#f3c9c0", "#fbe4d6"], ["#0d1528", "#1c2f4c", "#a9d4f5", "#d8ecfb"]];
 
@@ -365,7 +367,27 @@ function game(ctx) {
     return s;
   }
 
+  // The demo's route: a run through every valley to all three stars without a hurt, found by a search that drives
+  // this very game. One figure is what to hold for 8 steps (0 to 2 left, 3 to 5 still, 6 to 8 right; +1 a tap of
+  // Jump, +2 Jump held); a letter repeats the figure before it (a once more, b twice more...).
+  var ROUTE = ["68a6a8b6a8a6b8a6a8b65a6a76a8a6b8a6b8a6a8b6a8a6a8a6a8b6a86b8b68a76d76767676767676", "68a6f8a6a386c8a638b6a8a76h8a6a86376a8b638768b6a8608a73c6g768a636e767a676b76", "68a6a8408138b6a8a6b8a646a5326368a6a8a6b876a8a676f8a6b8636c8a6a8b368a68a6a8a6b8a6l7676c76a", "68a6a8b6a836586a8b3a8a6a8b6b8a6a8b6a8a6a76n76c76b86f76b126a83a757683a54080876a867656a86a", "68a6a86a5126e8a6a8a6b8a6d8608b68a6a8a6a76a8436d06b8a6a58a6a8a76a8a68a76a803682038b6a8a656c8683c6b376b86a7a6a"].map(function (r) {
+    var o = [], i, c;
+    for (i = 0; i < r.length; i++) {
+      c = r.charCodeAt(i) - 48;
+      if (c < 9) o.push(c);
+      else for (c -= 48; c > 0; c--) o.push(o[o.length - 1]);
+    }
+    return o;
+  });
+
   return {
+    bot: function (s) {
+      if (s.mode !== 1) return { a: s.mode ? s.ct > (s.mode > 2 ? 230 : 150) && s.ct % 2 > 0 : s.ct % 40 > 38 };
+      var k = ROUTE[s.level - 1][Math.floor(s.lt / 8)];
+      // Off the route (it was hurt): keep going right, hopping.
+      if (k === undefined || s.lives < 3) return { right: true, a: s.lt % 36 < 18 };
+      return { left: k < 3, right: k > 5, a: k % 3 > 1 || (k % 3 > 0 && s.lt % 8 < 1) };
+    },
     width: W,
     height: H,
     controls: ["left", "right", "a"],
@@ -441,25 +463,31 @@ function game(ctx) {
       };
 
       // The sky, and three layers of land that slide slower the further off they are.
-      var lift = (map.h - H - cy) * 0.25;
-      out.push(S.rect(0, 0, W, H, L.sky), S.rect(0, 92, W, H, L.glow), S.rect(0, 80, W, 12, mix(L.sky, L.glow, 0.5)));
-      for (i = 0; i < 16; i++) {
-        x = (rnd(i) * 300 - cam * 0.05 + 600) % 300 - 20; y = rnd(i + 40) * 100 + lift * 0.2;
-        if (dark) out.push(S.circle(x, y, rnd(i + 9) > 0.7 ? 1.2 : 0.7, Math.floor(t / 20 + i) % 7 ? "#ffffff99" : "#ffffff"));
-        else if (i < 4) out.push(S.rect(x, y * 0.6 + 14, 44, 9, "#ffffffcc", 5), S.rect(x + 9, y * 0.6 + 8, 22, 10, "#ffffffcc", 5));
+      var lift = (map.h - H - cy) * 0.25, my = 40 + lift * 0.2, sfx = dark ? "-dark" : "-light";
+      // Each picture is 480 wide and meets itself at the edges, so two copies side by side scroll for ever.
+      var layer = function (name, f, py, hh) {
+        var px = -Math.round((cam * f) % 480);
+        out.push(S.image(name, px, py, 480, hh), S.image(name, px + 480, py, 480, hh));
+      };
+      out.push(K.sky(W, H, L.sky, L.glow));
+      if (dark) add(K.stars(W, 100, 36, t, "#ffffff", s.level * 9));
+      else for (i = 0; i < 4; i++) {
+        x = (rnd(i) * 300 - cam * 0.05 + 600) % 300 - 20; y = rnd(i + 40) * 60 + 14 + lift * 0.2;
+        out.push(S.rect(x, y, 44, 9, "#ffffffcc", 5), S.rect(x + 9, y - 6, 22, 10, "#ffffffcc", 5));
       }
-      out.push(S.circle(192, 40 + lift * 0.2, 22, dark ? "#f4ecc81f" : "#fff7d066"), S.circle(192, 40 + lift * 0.2, 14, C.orb));
-      if (dark) out.push(S.circle(187, 36 + lift * 0.2, 3, "#d9cfa5"), S.circle(197, 45 + lift * 0.2, 2, "#d9cfa5"));
-      [[0.2, 130, 18, L.far], [0.45, 154, 13, L.near]].forEach(function (R) {
-        var pts = [0, H];
-        for (x = 0; x <= W; x += 16) pts.push(x, R[1] + lift * R[0] * 2 + Math.sin((x + cam * R[0]) * 0.023) * R[2] + Math.sin((x + cam * R[0]) * 0.061) * 6);
-        pts.push(W, H);
-        out.push(S.poly(R[3], pts));
-      });
-      for (i = Math.floor((cam * 0.7) / 84) - 1; i < (cam * 0.7 + W) / 84 + 1; i++) {
-        x = i * 84 + rnd(i) * 36 - cam * 0.7; y = 84 + rnd(i + 3) * 60 + lift * 0.9;
-        out.push(S.rect(x - 4, y, 8, H - y + 40, L.tree), S.circle(x, y, 20, L.tree), S.circle(x - 15, y + 9, 13, L.tree), S.circle(x + 15, y + 7, 14, L.tree));
+      add(K.light(192, my, dark ? 54 : 44, C.orb, dark ? 0.5 : 0.9));
+      out.push(S.circle(192, my, 14, C.orb));
+      if (dark) out.push(S.circle(187, my - 4, 3, "#d9cfa5"), S.circle(197, my + 5, 2, "#d9cfa5"));
+      layer("far" + sfx, 0.2, 58 + lift * 0.4, 150);
+      out.push(S.grad(0, 96 + lift * 0.4, W, 70, MIST + "00", MIST + (dark ? "38" : "99")));
+      if (s.level === 4) add(K.rain(W, H, 30, t, { colour: dark ? "#c9b6f050" : "#ffffffb0", speed: 4 }));
+      layer("v" + s.level + sfx, 0.55, 28 + lift * 0.9, 180);
+      // The great toadstools of the hollow breathe light at night.
+      if (dark && s.level === 2) for (i = 0; i < 8; i++) {
+        x = [150, 262, 356, 30][i % 4] + (i > 3 ? 480 : 0) - Math.round((cam * 0.55) % 480);
+        if (x > -50 && x < W + 50) out.push(S.glow(x, [96, 111, 109, 99][i % 4], 34, "#ff9ae8", 0.3 + 0.12 * Math.sin(t * 0.04 + i)));
       }
+      out.push(S.grad(0, 150 + lift * 0.9, W, 60, MIST + "00", MIST + (dark ? "30" : "88")));
       // Water under everything.
       y = map.h - 14 - cy;
       if (y < H) {
@@ -483,7 +511,8 @@ function game(ctx) {
 
       var d = L.door, open = 0.5 + 0.5 * Math.sin(t * 0.08);
       x = d.x - cam; y = d.y - cy;
-      out.push(S.circle(x + 8, y + 10, 26 + open * 3, "#ffe97618"), S.rect(x - 5, y - 6, 26, 38, C.plank2, 10), S.rect(x - 3, y - 4, 22, 36, C.plank, 9), S.rect(x, y, 16, 32, "#1b1326", 7), S.circle(x + 8, y + 9, 6, "#ffe97640"), S.circle(x + 8, y + 9, 2.5 + open, GLOW));
+      add(K.light(x + 8, y + 12, 44 + open * 6, dark ? GLOW : "#ffc93a", dark ? 0.5 : 0.75));
+      out.push(S.rect(x - 5, y - 6, 26, 38, C.plank2, 10), S.rect(x - 3, y - 4, 22, 36, C.plank, 9), S.rect(x, y, 16, 32, "#1b1326", 7), S.grad(x + 2, y + 16, 12, 16, "#ffe97600", "#ffe97670", 5), S.glow(x + 8, y + 9, 9 + open * 2, GLOW, 0.9), S.circle(x + 8, y + 9, 2.5 + open, "#fffbe0"));
 
       for (i = 0; i < L.hi.length; i++) {
         var hi = L.hi[i], wide = hi[2].length * 4.5 + 12;
@@ -504,12 +533,12 @@ function game(ctx) {
         if (s.fly[i] || x < -10 || x > W + 10) continue;
         y = L.fly[i][1] - cy + Math.sin((t + i * 9) * 0.1) * 2;
         var wing = Math.floor(t / 4 + i) % 2 ? 2 : 0;
-        out.push(S.circle(x, y, 6.5, dark ? "#ffe9763a" : "#ffb70055"), S.circle(x, y, 3.8, dark ? "#ffe97600" : "#a86a12"), S.rect(x - 5, y - 4 + wing, 4, 2, "#ffffffb0", 1), S.rect(x + 1, y - 4 + wing, 4, 2, "#ffffffb0", 1), S.circle(x, y, 2.8, GLOW), S.circle(x - 0.8, y - 0.8, 1, "#ffffff"));
+        out.push(S.glow(x, y, dark ? 12 : 9, dark ? GLOW : "#ffa800", 0.55 + 0.25 * Math.sin((t + i * 23) * 0.07)), S.circle(x, y, 3.8, dark ? "#ffe97600" : "#a86a12"), S.rect(x - 5, y - 4 + wing, 4, 2, "#ffffffb0", 1), S.rect(x + 1, y - 4 + wing, 4, 2, "#ffffffb0", 1), S.circle(x, y, 2.8, GLOW), S.circle(x - 0.8, y - 0.8, 1, "#ffffff"));
       }
       for (i = 0; i < L.star.length; i++) {
         if (s.got[i]) continue;
         x = L.star[i][0] - cam; y = L.star[i][1] - cy + Math.sin(t * 0.07 + i * 2) * 2.5;
-        out.push(S.circle(x, y, 12 + Math.sin(t * 0.1) * 1.5, "#ffd84a2e"));
+        out.push(S.glow(x, y, 20 + Math.sin(t * 0.1) * 3, dark ? GOLD : "#ffb000", 0.6));
         star(x, y, 9, GOLD2, Math.sin(t * 0.05) * 0.25);
         star(x, y, 7, GOLD, Math.sin(t * 0.05) * 0.25);
         out.push(S.circle(x - 2, y - 2, 1.2, "#ffffff"));
@@ -583,7 +612,7 @@ function game(ctx) {
         for (i = 0; i < NL; i++) sum += s.save.st[i];
         for (i = 0; i < 26; i++) {
           x = (rnd(i + 70) * W + Math.sin(s.ct * 0.03 + i) * 14) % W; y = H + 10 - ((s.ct * (0.5 + rnd(i) * 0.7) + rnd(i + 5) * 260) % 260);
-          out.push(S.circle(x, y, 5, "#ffe97630"), S.circle(x, y, 2, GLOW));
+          out.push(S.glow(x, y, 10, dark ? GLOW : "#ffa800", 0.7), S.circle(x, y, 2, GLOW));
         }
         y = 232 - rise * 150;
         panel(W / 2 - 96, y, 192, 112);

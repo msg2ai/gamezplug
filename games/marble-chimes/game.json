@@ -3,11 +3,11 @@
   "id": "marble-chimes",
   "name": "Marble Chimes",
   "summary": "Flick a glass marble round a felt table and ring every brass bell before the shots run out.",
-  "description": "Ten felt tables, each with a set of brass bells. Pull back and let go to send a glass marble across the table: it banks off the cushions, glances off the bells and keeps rolling, so one good shot can ring several. Ring them all before the shots run out. The fewer shots you need, the more stars you keep.\n\nEvery few tables add something: cushions to bank off, red spring posts that kick the marble away faster than it came, a heavy stone to shove where the marble cannot go, holes that swallow a shot, and tables that tilt so everything rolls downhill and a shot becomes a lob.\n\nA dotted line shows where the marble goes up to its first bounce; after that it is yours to read. The marble stays where it stops, so each shot sets up the next. Your stars are kept for each table, and the picker lets you go back for the ones you missed.",
+  "description": "Ten felt tables, each with a set of brass bells. Pull back and let go to send a glass marble across the table: it banks off the cushions, glances off the bells and keeps rolling, so one good shot can ring several. Ring them all before the shots run out. The fewer shots you need, the more stars you keep.\n\nEvery few tables add something: cushions to bank off, red spring posts that kick the marble away faster than it came, a heavy stone to shove where the marble cannot go, holes that swallow a shot, and tables that tilt so everything rolls downhill and a shot becomes a lob.\n\nA dotted line shows where the marble goes up to its first bounce; after that it is yours to read. The marble stays where it stops, so each shot sets up the next. Your stars are kept for each table, and the picker lets you go back for the ones you missed.\n\nThe table is a painted picture: a wooden rail with brass sights round a lamp-lit felt, brass bells that glow and light the cloth when they ring, and a glass marble with a twist that turns as it rolls. Not sure a table can be done in so few shots? Watch a demo: the game plays all ten tables itself, three stars each.",
   "category": "puzzle",
   "tags": ["physics", "marbles", "aiming", "levels", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "instructions": {
     "goal": "Ring every bell on the table before you run out of shots. Fewer shots earn more stars; clear all ten tables to win.",
@@ -19,11 +19,11 @@
       { "keys": "P or Escape", "does": "Pause" }
     ],
     "tips": [
-      "Start the drag away from the marble, so your finger never covers the shot.",
       "The ring on the dotted line is the first bounce. Where the dots go after it tells you the angle off.",
       "A soft shot stops near where it lands: use it to set up the next one.",
       "A rung bell is still a bumper. Bounce off it to reach the next.",
-      "On a tilted table a shot bends downhill: aim higher than the bell."
+      "On a tilted table a shot bends downhill: aim higher than the bell.",
+      "Stuck? Watch a demo from the start screen: it shows a three-star line for every table."
     ]
   },
   "theme": "nightfall",

@@ -2,7 +2,7 @@
 // the rest paints a picture of where you are above it, lets the words arrive, and takes the choices.
 function game(ctx) {
   var kit = ctx.kit, T = kit.story, fx = kit.fx, clamp = kit.clamp;
-  var W = 300, H = 444, A = 126, M = 22, TY = A + M + 9, LH = 16, CH = 40;
+  var W = 300, H = 444, A = 136, M = 22, TY = A + M + 9, LH = 16, CH = 40;
   var dark = ctx.mode === "dark";
 
   var story = T.parse([
@@ -142,10 +142,9 @@ function game(ctx) {
   var WARM = ["C4:2 E4:2 G4:3 -:1 A4:2 G4:2 E4:4 F4:2 A4:2 G4:2 E4:2 D4:2 E4:2 C4:4", "C3:8 F2:8 C3:8 G2:4 C3:4", "-:4 G3:4 -:4 C4:4 -:4 E4:4 -:4 G3:4"];
   var GRIEF = ["A3:4 -:2 G3:2 F3:4 -:4 E3:6 -:2 A3:4 -:4", "A1:8 F1:8 E1:8 A1:8"];
 
-  var SKY = dark ? ["#060914", "#0a1024", "#0f1833", "#152243"] : ["#18213f", "#1f2b52", "#283866", "#33477b"];
-  var SEA = dark ? ["#0c1836", "#102147", "#152b5a"] : ["#1f3266", "#273d7a", "#30498d"];
-  var ROCK = dark ? "#0a0b12" : "#10121c";
-  var RAIN = dark ? "#9db0e04d" : "#c4d0f24d";
+  var SEA = dark ? "#8fa9e060" : "#a9bdf070";
+  var ROCK = "#080a13";
+  var RAIN = dark ? "#9db0e050" : "#c4d0f25c";
   var GOLD = "#ffd166";
 
   var o = [];
@@ -160,7 +159,12 @@ function game(ctx) {
     for (var i = 0; i < pts.length; i += 2) out.push(cx + (pts[i] - cx) * c - (pts[i + 1] - cy) * s, cy + (pts[i] - cx) * s + (pts[i + 1] - cy) * c);
     return out;
   }
-  function glow(x, y, r, c, k) { C(x, y, r, al(c, 0.1 * k)); C(x, y, r * 0.6, al(c, 0.16 * k)); C(x, y, r * 0.3, al(c, 0.3 * k)); }
+  // A painted picture under everything (with a plain fade below it, for the frame before it has loaded), and light
+  // as real glows on top: a halo and a brighter heart.
+  function back(name, sky, low) { o.push(["grad", 0, 0, W, A, sky, low]); o.push(kit.shape.image(name, 0, 0, W, A)); }
+  function G(x, y, r, c, k) { o.push(["glow", x, y, r, c, clamp(k, 0, 1)]); }
+  function light(x, y, r, c, k) { G(x, y, r, c, k * 0.55); G(x, y, r * 0.45, c, k); }
+  function storm(t, n) { var l = kit.scene.rain(W, A, n, t, { colour: RAIN, slant: -3, length: 8, speed: 7, seed: 3 }); for (var i = 0; i < l.length; i++) o.push(l[i]); }
 
   function rain(x, y, w, h, t, n) {
     for (var i = 0; i < n; i++) {
@@ -168,224 +172,202 @@ function game(ctx) {
       L(px, py, px - 3, py + 8, RAIN, 1);
     }
   }
-  function sea(x, y, w, h, t, n) {
-    R(x, y, w, h, SEA[0]); R(x, y + h * 0.3, w, h * 0.7, SEA[1]); R(x, y + h * 0.62, w, h * 0.38, SEA[2]);
+  function waves(x, y, w, h, t, n, c) {
     for (var i = 0; i < n; i++) {
       var row = i % 4, wl = 5 + row * 4, wy = y + 3 + row * (h - 5) / 4 + Math.sin(t * 0.05 + i) * 1.2;
       var wx = x + ((i * 53 + t * (0.15 + row * 0.12)) % (w + wl)) - wl;
       var x0 = Math.max(x, wx), x1 = Math.min(x + w, wx + wl);
-      if (x1 > x0 && wy < y + h - 1) L(x0, wy, x1, wy, "#8fa9e060", 1);
+      if (x1 > x0 && wy < y + h - 1) L(x0, wy, x1, wy, c || SEA, 1);
     }
   }
   // The ship: a hull, a mast, a scrap of sail and the lantern everything turns on.
-  function ship(cx, cy, k, t, lamp, tilt) {
+  function ship(cx, cy, k, t, tilt) {
     cy += Math.sin(t * 0.07) * k * 0.8;
     var a = tilt + Math.sin(t * 0.05) * 0.06;
     P("#04060b", turn([cx - 9 * k, cy - 3 * k, cx + 10 * k, cy - 3 * k, cx + 7 * k, cy + 1.5 * k, cx - 7 * k, cy + 1.5 * k], cx, cy, a));
     P("#04060b", turn([cx - 0.7 * k, cy - 3 * k, cx - 0.7 * k, cy - 15 * k, cx + 0.7 * k, cy - 15 * k, cx + 0.7 * k, cy - 3 * k], cx, cy, a));
-    P("#1c2236", turn([cx + 1.5 * k, cy - 13 * k, cx + 7 * k, cy - 5 * k, cx + 1.5 * k, cy - 5 * k], cx, cy, a));
-    if (lamp) {
-      var p = turn([cx - 5 * k, cy - 6 * k], cx, cy, a);
-      glow(p[0], p[1], 7 * k + Math.sin(t * 0.2) * k, GOLD, 1);
-      C(p[0], p[1], Math.max(1, 1.2 * k), GOLD);
-    }
+    P("#232a44", turn([cx + 1.5 * k, cy - 13 * k, cx + 7 * k, cy - 5 * k, cx + 1.5 * k, cy - 5 * k], cx, cy, a));
+    var p = turn([cx - 5 * k, cy - 6 * k], cx, cy, a);
+    L(p[0] - 2 * k, cy + 3 * k, p[0] + 2 * k, cy + 3 * k, al(GOLD, 0.35), 1);
+    light(p[0], p[1], 9 * k + Math.sin(t * 0.2) * k, GOLD, 0.8);
+    C(p[0], p[1], Math.max(1, 1.1 * k), "#fff1c4");
   }
   function reef(x, y, k, t) {
     P(ROCK, [x - 9 * k, y + 3 * k, x - 5 * k, y - 3 * k, x - 1 * k, y + 1 * k, x + 3 * k, y - 5 * k, x + 8 * k, y + 3 * k]);
     P(ROCK, [x + 9 * k, y + 3 * k, x + 13 * k, y - 2 * k, x + 17 * k, y + 3 * k]);
-    var f = 0.3 + 0.2 * Math.sin(t * 0.08);
-    L(x - 10 * k, y + 3 * k, x + 18 * k, y + 3 * k, al("#dfe8ff", f), 1);
+    L(x - 5 * k, y - 3 * k, x - 1 * k, y + 1 * k, "#5d73a870", 0.8); L(x + 3 * k, y - 5 * k, x + 8 * k, y + 3 * k, "#5d73a870", 0.8);
+    L(x - 10 * k, y + 3 * k, x + 18 * k, y + 3 * k, al("#dfe8ff", 0.3 + 0.2 * Math.sin(t * 0.08)), 1);
   }
-  // The sea through a door, a window or the lamp room's glass, with the ship as near as it is.
-  function view(x, y, w, h, s, n) {
+  // What moves on the painted sea in a door, a window or the lamp room's glass: lightning, waves, the reef, the
+  // ship as near as it is, and the rain. `sh` is how deep the open water goes.
+  function view(x, y, w, h, s, n, sh) {
     var hy = y + h * 0.56, f = 1 - s.sm / 6, k = w / 190 + 0.35;
-    R(x, y, w, hy - y, SKY[2]); R(x, y, w, (hy - y) * 0.5, SKY[1]);
-    if (s.bolt > 6) R(x, y, w, hy - y, "#cfd8ff40");
-    sea(x, hy, w, y + h - hy, s.t, n);
+    if (s.bolt > 6) R(x, y, w, hy - y, "#cfd8ff38");
+    waves(x, hy, w, sh || y + h - hy, s.t, n);
     reef(x + w * 0.84, hy + 4 * k, k * 0.8, s.t);
-    if (s.tale.vars.lit) P("#fff3b030", [x + w, y, x + w, y + h * 0.3, x + w * (0.1 + 0.2 * Math.sin(s.t * 0.03)), hy]);
-    ship(x + w * (0.1 + 0.62 * f), hy + 2 * k, k * 0.62, s.t, true, 0);
+    ship(x + w * (0.1 + 0.62 * f), hy + 2 * k, k * 0.62, s.t, 0);
     rain(x, y, w, h, s.t, n);
+  }
+  function swell(t, c) {
+    var pts = [0, A];
+    for (var i = 0; i <= 6; i++) pts.push(i * 30, A - 7 - Math.sin(t * 0.04 + i * 1.3) * 3);
+    pts.push(180, A);
+    P(c, pts);
   }
 
   // The rock from the water: 0 dark, 1 the lamp lit, 2 the morning after the wreck.
   function outside(s, md) {
     var t = s.t, i, f = 1 - s.sm / 6;
-    for (i = 0; i < 4; i++) R(0, i * 22, W, 23, SKY[i]);
-    if (md === 2) { R(0, 50, W, 38, "#8a6f8a2e"); R(0, 70, W, 18, "#d9a07a2e"); }
-    for (i = 0; i < 8; i++) C(((i * 67 + t * (0.05 + (i % 3) * 0.03)) % (W + 90)) - 45, 6 + ((i * 13) % 28), 20 + ((i * 7) % 14), s.bolt > 6 ? "#3a4670" : i % 2 ? "#0c1226b0" : "#161d38b0");
+    if (md === 2) {
+      back("dawn", "#1c2140", "#13162c");
+      G(78, 96, 84 + Math.sin(t * 0.02) * 6, "#ffd9a0", 0.32);
+      for (i = 0; i < 16; i++) {
+        var gy = 99 + ((i * 37) % 34), on = Math.sin(t * 0.07 + i * 2.1);
+        var gx = 78 + (((i * 53) % 100) - 50) * (0.2 + (gy - 96) / 50);
+        if (on > 0) L(gx, gy, gx + 3 + (i % 4), gy, al("#ffe9c4", on * 0.8), 1);
+      }
+      for (i = 0; i < 4; i++) {
+        var ux = ((i * 83 + t * (0.12 + i * 0.03)) % (W + 40)) - 20, uy = 20 + i * 11 + Math.sin(t * 0.03 + i) * 4, fl = Math.sin(t * 0.15 + i * 2) * 2.2;
+        L(ux - 4, uy - fl, ux, uy, "#14121c", 1.1); L(ux, uy, ux + 4, uy - fl, "#14121c", 1.1);
+      }
+      waves(0, 100, 170, A - 100, t, 12, "#ffd9bd48");
+      swell(t, "#12122a");
+      return;
+    }
+    back("rock", "#070b1c", "#0a1024");
     if (s.bolt > 6) {
-      var bx = s.bx, by = 18;
-      for (i = 0; i < 5; i++) { var nx = bx + (((i * 29 + Math.floor(s.bx)) % 15) - 7), ny = by + 13; L(bx, by, nx, ny, "#f1f4ff", 1.6); bx = nx; by = ny; }
+      var bx = s.bx, by = 14;
+      G(bx, 22, 130, "#dfe6ff", 0.6);
+      for (i = 0; i < 5; i++) { var nx = bx + (((i * 29 + Math.floor(s.bx)) % 15) - 7), ny = by + 14; L(bx, by, nx, ny, "#f6f8ff", 1.6); bx = nx; by = ny; }
+      G(bx, by, 26, "#ffffff", 0.7);
     }
-    sea(0, 86, W, A - 86, t, 24);
-    reef(152, 97, 1.5, t);
+    waves(0, 98, 172, A - 98, t, 24);
+    reef(152, 105, 1.5, t);
     if (md === 1) {
-      var d = Math.cos(t * 0.022), ax = 238 + d * 280;
-      P("#fff3b02e", [238, 29, ax, 20 - Math.abs(d) * 14, ax, 46 + Math.abs(d) * 22]);
-      P("#fff3b01c", [238, 29, 238 - d * 90, 22, 238 - d * 90, 38]);
+      // The beam goes round: wide and faint, with a brighter blade inside it, and it catches the water as it passes.
+      var d = Math.cos(t * 0.022), k = Math.abs(d), ax = 238 + d * 290;
+      P(al("#fff3b0", 0.1), [238, 31, ax, 14 - k * 18, ax, 50 + k * 30]);
+      P(al("#fff3b0", 0.13), [238, 31, ax, 24 - k * 8, ax, 40 + k * 14]);
+      P(al("#fff3b0", 0.08), [238, 31, 238 - d * 90, 24, 238 - d * 90, 40]);
+      for (i = 0; i < 9; i++) { var lx = 238 + d * (24 + i * 24), ly = 100 + ((i * 11) % 30); if (lx > 4 && lx < 170) L(lx - 5, ly, lx + 5, ly, al("#fff3b0", 0.45 * k), 1); }
     }
-    if (md === 2) ship(150, 97, 1, 0, false, 0.5);
-    else ship(md === 1 ? 108 - Math.min(64, s.et * 0.06) : 22 + f * 112, 94, 1, t, true, md === 1 ? -0.08 : 0);
-    P(ROCK, [166, A, 180, 106, 198, 96, 214, 86, 262, 85, 284, 96, W, 102, W, A]);
-    P(dark ? "#171a2a" : "#22263c", [198, 96, 214, 86, 262, 85, 250, 91, 220, 92]);
-    R(186, 98, 13, 8, "#1d1a1a"); P("#2a2424", [184, 98, 192.5, 92, 201, 98]);
-    var wall = md === 1 ? "#efe9da" : dark ? "#a9a69c" : "#c9c5b8";
-    P(wall, [226, 86, 230, 36, 246, 36, 250, 86]);
-    P("#00000038", [240, 36, 246, 36, 250, 86, 242, 86]);
-    R(228.4, 56, 19.2, 7, "#9c3327"); R(227, 74, 22, 6, "#9c3327");
-    R(236, 78, 4, 8, "#1a1a22"); R(237, 44, 2.5, 4, "#1a1a22");
-    R(226, 33, 24, 3, "#20212c"); R(231, 23, 14, 10, md === 1 ? "#fff3b0" : "#272d44");
-    L(235.5, 23, 235.5, 33, "#20212c", 1); L(240.5, 23, 240.5, 33, "#20212c", 1);
-    P("#8f2f25", [229, 23, 238, 14, 247, 23]); L(238, 14, 238, 9, "#20212c", 1);
-    if (md === 1) { glow(238, 28, 26 + Math.sin(t * 0.1) * 2, "#fff3b0", 1.3); if (s.tale.vars.trust) { R(232, 28, 2, 5, "#1a1a22"); R(243, 28, 2, 5, "#1a1a22"); } }
-    if (md !== 2) rain(0, 0, W, A, t, md === 1 ? 20 : 32);
-    var pts = [0, A];
-    for (i = 0; i <= 6; i++) pts.push(i * 30, A - 7 - Math.sin(t * 0.04 + i * 1.3) * 3);
-    pts.push(180, A);
-    P(dark ? "#070d20" : "#16234c", pts);
+    ship(md === 1 ? 108 - Math.min(64, s.et * 0.06) : 22 + f * 112, 102, 1, t, md === 1 ? -0.08 : 0);
+    if (md === 1) {
+      R(231.6, 25.6, 12.8, 11.6, "#fff3b0");
+      L(235.6, 25, 235.6, 37.5, "#20212c", 0.9); L(240.4, 25, 240.4, 37.5, "#20212c", 0.9);
+      if (s.tale.vars.trust) { R(232.6, 30.5, 1.8, 6, "#1a1a22"); C(233.5, 29.6, 1.1, "#1a1a22"); R(242.4, 30.5, 1.8, 6, "#1a1a22"); C(243.3, 29.6, 1.1, "#1a1a22"); }
+      G(238, 62, 46, "#ffdf9a", 0.2);
+      light(238, 31, 46 + Math.sin(t * 0.1) * 3, "#fff3b0", 0.95);
+    }
+    storm(t, md === 1 ? 26 : 44);
+    swell(t, "#060a1a");
   }
 
   function shed(s) {
-    var i, t = s.t;
-    R(0, 0, W, A, "#16110c");
-    for (i = 0; i < 15; i++) L(i * 21 + 6, 0, i * 21 + 6, A, "#221a12", 1);
-    view(16, 16, 74, A - 30, s, 7);
-    R(12, 12, 82, 4, "#0b0806"); R(12, 12, 4, A - 26, "#0b0806"); R(90, 12, 4, A - 26, "#0b0806");
-    R(0, A - 14, W, 14, "#0d0a07");
-    P("#6f8fd018", [16, A - 14, 90, A - 14, 150, A, 0, A]);
-    R(160, 38, 128, 3, "#33271a"); R(160, 70, 128, 3, "#33271a"); L(286, 20, 286, 73, "#33271a", 2);
-    R(170, 24, 9, 14, "#3d5a5a"); R(184, 28, 12, 10, "#4a3a2a"); C(212, 31, 7, "#4d4433"); C(212, 31, 3.5, "#16110c");
-    R(232, 58, 16, 12, "#2f3b4a"); C(262, 62, 8, "#5a4a2f"); C(262, 62, 4.5, "#16110c"); L(262, 54, 262, 70, "#5a4a2f", 1);
-    if (!s.tale.used["shed/0"]) { R(172, 62, 30, 8, "#7d8791", 2); R(196, 62, 6, 8, "#b5482f", 2); }
-    L(128, 0, 128, 22, "#4d4433", 1); C(128, 30, 8, "#4d4433"); C(128, 30, 5.5, "#16110c");
-    P("#716a5a", [98, A - 14, 110, 96, 136, 86, 170, 92, 190, A - 14]);
-    P("#8b8370", [110, 96, 136, 86, 150, 89, 124, 101]);
-    L(124, 101, 150, 89, "#514b3f", 1); L(140, 104, 172, 94, "#514b3f", 1);
-    R(140, 92, 17, 20, "#b8862f", 2); R(140, 92, 5, 20, "#d9a441", 2); R(145, 87, 7, 6, "#8a6420", 1); L(150, 90, 160, 86, "#8a6420", 2);
-    glow(148, 100, 16 + Math.sin(t * 0.1) * 2, GOLD, 0.8);
+    var t = s.t, fl = Math.sin(t * 0.3) + Math.sin(t * 0.17);
+    back("shed", "#17110b", "#0d0a07");
+    view(16, 16, 74, 94, s, 7);
+    if (!s.tale.used["shed/0"]) {
+      R(167, 67.4, 31, 6.6, "#8a939c", 2); R(192, 67.4, 6, 6.6, "#b5482f", 2); L(169, 68.8, 190, 68.8, "#d5dbe0", 0.8);
+      G(182, 70, 12, "#ffd9a0", 0.25);
+    }
+    light(128, 37, 42 + fl * 2, "#ffc470", 0.6);
+    G(150, 108, 17 + Math.sin(t * 0.1) * 2, GOLD, 0.4);
   }
 
   function door(s) {
-    var i, t = s.t, kn = s.tale.knot, open = kn === "bell" || kn === "plead";
-    view(0, 0, 112, A, s, 9);
-    var stone = dark ? "#343745" : "#4b4f62", joint = dark ? "#262835" : "#383b4c";
-    P(stone, [98, A, 106, 0, W, 0, W, A]);
-    for (i = 0; i < 7; i++) {
-      L(99 + i, i * 18 + 6, W, i * 18 + 6, joint, 1);
-      for (var j = 0; j < 5; j++) L(124 + j * 42 + (i % 2) * 20, i * 18 + 6, 124 + j * 42 + (i % 2) * 20, i * 18 + 24, joint, 1);
-    }
-    P("#00000030", [236, 0, W, 0, W, A, 250, A]);
-    R(162, A - 9, 84, 9, dark ? "#23252f" : "#2f3240");
-    C(204, 58, 28, "#0d0e13"); R(176, 58, 56, A - 67, "#0d0e13");
-    C(204, 58, 24, "#1b1d26"); R(180, 58, 48, A - 67, "#1b1d26");
-    R(180, 68, 48, 4, "#2b2e3a"); R(180, 98, 48, 4, "#2b2e3a");
-    for (i = 0; i < 4; i++) { C(186 + i * 12, 70, 1.2, "#555a6c"); C(186 + i * 12, 100, 1.2, "#555a6c"); }
-    C(220, 86, 2.6, "#555a6c"); R(219.3, 86, 1.4, 5, "#0d0e13");
+    var t = s.t, kn = s.tale.knot, open = kn === "bell" || kn === "plead";
+    back("door", "#070b1c", "#0a1024");
+    view(0, 0, 100, A, s, 9, 30);
+    if (s.bolt > 6) G(110, 20, 170, "#cfd8ff", 0.4);
     // The bell on its bracket, swinging when it has been rung.
     var sw = Math.sin(s.ring * 0.45) * (s.ring / 50) * 0.6;
-    L(244, 36, 264, 36, "#20212c", 2.5); L(244, 36, 244, 48, "#20212c", 2.5);
-    P("#5f9a7a", turn([258, 38, 266, 38, 271, 56, 253, 56], 262, 36, sw));
-    P("#7fbb98", turn([258, 38, 261, 38, 258, 56, 253, 56], 262, 36, sw));
-    var cl = turn([262, 59], 262, 36, sw * 1.6); C(cl[0], cl[1], 2.2, "#2c4a3a");
-    L(cl[0], cl[1], cl[0] + 1, cl[1] + 16, "#6b5a3a", 1);
-    // Her window, high in the wall.
-    R(124, 10, 36, 34, "#0d0e13", 3);
+    var bc = turn([262, 40], 262, 37, sw);
+    C(bc[0], bc[1], 4.2, "#4f866a");
+    P("#4f866a", turn([257.8, 40, 266.2, 40, 267.4, 50, 271.5, 56, 252.5, 56, 256.6, 50], 262, 37, sw));
+    P("#86c4a1", turn([258.4, 40, 260.4, 39, 259, 50, 256.4, 55.4, 253.4, 55.4, 257, 50], 262, 37, sw));
+    P("#2c4a3a", turn([252, 55.4, 272, 55.4, 272, 57.6, 252, 57.6], 262, 37, sw));
+    var cl = turn([262, 60], 262, 37, sw * 1.6); C(cl[0], cl[1], 2.2, "#2c4a3a");
+    L(cl[0], cl[1], cl[0] + 1, cl[1] + 16, "#8a744a", 1);
+    // Her window, high in the wall: shuttered in the picture, thrown open here.
     if (open) {
-      R(127, 13, 30, 28, "#e0a85a");
-      glow(142, 27, 30, "#e0a85a", 0.9);
-      P("#2f2a3d", [132, 41, 135, 30, 149, 30, 152, 41]); C(142, 23, 6.4, "#eeeef4"); C(142, 26, 4.6, "#d9c3ae"); C(140.4, 25.6, 0.7, "#1a1a22"); C(143.6, 25.6, 0.7, "#1a1a22");
-      L(137, 22, 131 + Math.sin(t * 0.3) * 2, 17, "#eeeef4", 1.5); L(139, 20, 135 + Math.sin(t * 0.25 + 1) * 2, 13, "#eeeef4", 1.5);
-      R(114, 11, 10, 32, "#4a3a2a"); R(160, 11, 10, 32, "#4a3a2a");
-    } else {
-      R(127, 13, 30, 28, "#4a3a2a");
-      for (i = 0; i < 5; i++) L(128, 17 + i * 5, 156, 17 + i * 5, "#33271a", 1);
-      L(142, 13, 142, 41, "#33271a", 1.5);
+      R(124, 11, 36, 34, "#3a2414"); o.push(["grad", 125.5, 12.5, 33, 31, "#f2c070", "#c9823c"]);
+      P("#2f2a3d", [132, 43.5, 135, 31, 149, 31, 152, 43.5]); C(142, 24, 6.4, "#eeeef4"); C(142, 27, 4.6, "#d9c3ae"); C(140.4, 26.6, 0.7, "#1a1a22"); C(143.6, 26.6, 0.7, "#1a1a22");
+      L(137, 23, 131 + Math.sin(t * 0.3) * 2, 18, "#eeeef4", 1.5); L(139, 21, 135 + Math.sin(t * 0.25 + 1) * 2, 14, "#eeeef4", 1.5);
+      o.push(["grad", 112, 11, 11, 34, "#5a4630", "#33271a"]); o.push(["grad", 161, 11, 11, 34, "#5a4630", "#33271a"]);
+      L(113, 20, 122, 20, "#1f170f", 0.8); L(113, 36, 122, 36, "#1f170f", 0.8); L(162, 20, 171, 20, "#1f170f", 0.8); L(162, 36, 171, 36, "#1f170f", 0.8);
+      light(142, 28, 58, "#f0b060", 0.6);
     }
     if (kn === "plead") {
-      var ky = A - 12;
-      glow(198, ky, 9 + Math.sin(t * 0.2) * 2, GOLD, 1.4);
-      C(194, ky, 2.6, GOLD); C(194, ky, 1.1, "#1b1d26"); L(196, ky, 204, ky, GOLD, 1.6); L(202, ky, 202, ky + 2.5, GOLD, 1.4);
+      var ky = A - 6;
+      light(198, ky, 14 + Math.sin(t * 0.2) * 2, GOLD, 0.9);
+      C(194, ky, 2.6, GOLD); C(194, ky, 1.1, "#262936"); L(196, ky, 204, ky, GOLD, 1.6); L(202, ky, 202, ky + 2.5, GOLD, 1.4);
     }
-    rain(0, 0, W, A, t, 26);
+    storm(t, 34);
   }
 
   function cellar(s) {
-    var i, t = s.t;
-    R(0, 0, W, A, "#090c11");
-    C(120, 110, 104, "#10141c"); C(120, 110, 86, "#0c1016");
-    for (i = 0; i < 5; i++) L(30 + i * 8, 22 + i * 14, 210 - i * 8, 22 + i * 14, "#161b25", 1);
-    P("#8fa3d91c", [14, 0, 62, 0, 124, A, 40, A]); P("#8fa3d914", [24, 0, 50, 0, 100, A, 60, A]);
-    R(8, 0, 60, 4, "#2a2118"); P("#2a2118", [8, 4, 16, 4, 30, 22, 24, 24]);
-    rain(18, 0, 60, 92, t, 6);
-    R(274, 0, 26, 28, "#e0a85a26"); glow(288, 16, 22, "#e0a85a", 0.6);
-    for (i = 0; i < 7; i++) { R(190 + i * 16, 104 - i * 14, W, 15, "#20242e"); L(190 + i * 16, 104 - i * 14, W, 104 - i * 14, "#3a4050", 1); }
-    R(144, 70, 26, 34, "#2b2118", 4); R(144, 78, 26, 3, "#4a3a2a"); R(144, 92, 26, 3, "#4a3a2a");
-    R(0, 90, W, A - 90, "#0e2a40e0"); R(0, 104, W, A - 104, "#0a2033a0");
+    var i, t = s.t, fl = Math.sin(t * 0.3) + Math.sin(t * 0.17);
+    back("cellar", "#0b0e15", "#050f1c");
+    rain(18, 0, 60, 96, t, 6);
+    light(290, 8, 44 + fl * 2, "#ffb866", 0.4);
     for (i = 0; i < 9; i++) {
-      var wx = (i * 41 + t * 0.2) % (W + 20) - 20, wy = 94 + (i % 4) * 8 + Math.sin(t * 0.06 + i) * 1;
-      L(Math.max(0, wx), wy, Math.min(W, wx + 14 + (i % 3) * 6), wy, "#7fb3d045", 1);
+      var wx = (i * 41 + t * 0.2) % (W + 20) - 20, wy = 100 + (i % 4) * 9 + Math.sin(t * 0.06 + i);
+      L(Math.max(0, wx), wy, Math.min(W, wx + 14 + (i % 3) * 6), wy, "#8fc3de40", 1);
     }
-    var by = 92 + Math.sin(t * 0.06) * 1.5;
-    glow(86, by, 20 + Math.sin(t * 0.12) * 2, "#f3ead0", 1);
+    // Rain rings where the drops come through the hatch.
+    for (i = 0; i < 3; i++) { var a = ((t + i * 23) % 70) / 70; L(52 + i * 17 - a * 8, 104 + i * 9, 52 + i * 17 + a * 8, 104 + i * 9, al("#cfe0ff", 0.5 * (1 - a)), 1); }
+    var by = 98 + Math.sin(t * 0.06) * 1.5;
+    light(86, by, 26 + Math.sin(t * 0.12) * 2, "#f3ead0", 0.75);
     C(86, by, 9, "#efe5c8"); C(86, by, 6, "#b3a682"); C(86, by, 3.4, "#efe5c8"); C(86, by, 1.4, "#b3a682");
-    L(70, by + 8, 102, by + 8, "#7fb3d060", 1);
+    L(74, by + 9, 98, by + 9, "#8fc3de80", 1); L(70, by + 12, 102, by + 12, "#8fc3de40", 1);
   }
 
-  function keeper(x, y, turned, warm) {
+  function keeper(x, y, turned) {
     P("#3a2f24", [x - 14, y + 44, x - 14, y - 2, x - 10, y - 2, x - 10, y + 44]);
-    P(warm ? "#4b4566" : "#353149", [x - 11, y + 30, x - 8, y + 8, x + 6, y + 6, x + 10, y + 30]);
+    P("#4b4566", [x - 11, y + 30, x - 8, y + 8, x + 6, y + 6, x + 10, y + 30]);
     P("#7a4f3c", [x - 10, y + 22, x + 16, y + 20, x + 20, y + 44, x - 10, y + 44]);
     L(x - 6, y + 28, x + 17, y + 26, "#a8745a", 1.5); L(x - 7, y + 36, x + 19, y + 34, "#a8745a", 1.5);
+    L(x + 6, y + 6, x + 10, y + 30, "#e0a56a90", 1); L(x + 16, y + 20, x + 20, y + 44, "#e0a56a90", 1);
     var hy = turned ? y : y + 3, hx = turned ? x - 1 : x + 2;
     C(hx, hy, 5.5, "#d9c3ae"); C(hx + (turned ? 1.5 : 0.5), hy - 2.6, 5.6, "#eeeef4"); C(hx + 5, hy - 3, 3, "#eeeef4");
     if (turned) { C(hx - 2.6, hy + 0.6, 0.8, "#1a1a22"); C(hx + 0.4, hy + 0.8, 0.8, "#1a1a22"); }
   }
   function hall(s) {
-    var i, t = s.t, v = s.tale.vars, fl = Math.sin(t * 0.3) + Math.sin(t * 0.17);
-    R(0, 0, W, A, dark ? "#1a1c29" : "#242739");
-    P("#00000040", [0, 0, 34, 0, 20, A, 0, A]); P("#00000040", [W, 0, W - 30, 0, W - 16, A, W, A]);
-    P("#14121a", [0, 96, W, 96, W, A, 0, A]);
-    for (i = 0; i < 7; i++) L(i * 50 - 10, A, i * 44 + 14, 96, "#1f1c27", 1);
-    for (i = 0; i < 4; i++) { R(0, 80 - i * 18, 30 - i * 6, 18, "#262935"); L(0, 80 - i * 18, 30 - i * 6, 80 - i * 18, "#3a3f52", 1); }
-    R(48, 16, 68, 56, "#0b0c12", 3);
-    view(52, 20, 60, 48, s, 6);
-    L(82, 20, 82, 68, "#0b0c12", 2); L(52, 44, 112, 44, "#0b0c12", 2); R(44, 72, 76, 4, "#30333f");
-    R(140, 6, 8, 60, "#0e0f15"); R(128, 62, 34, 38, "#0e0f15", 3); R(134, 74, 22, 14, "#191b24", 2);
-    for (i = 0; i < 4; i++) L(137 + i * 5.4, 76, 137 + i * 5.4, 86, "#0e0f15", 1.5);
-    R(126, 98, 6, 8, "#0e0f15"); R(158, 98, 6, 8, "#0e0f15");
-    glow(264, 70, 46 + fl, "#ffb45a", 0.45);
-    R(232, 82, 60, 4, "#4a3a2a"); R(238, 86, 4, 22, "#33271a"); R(282, 86, 4, 22, "#33271a");
-    P("#e8dfc8", [240, 82, 244, 77, 262, 77, 266, 82]); L(253, 77, 253, 82, "#a79c80", 1);
-    R(274, 70, 4, 12, "#efe9da"); P("#ffcf5a", [274, 70, 276, 63 - fl, 278, 70]); C(276, 68.5, 1.6, "#fff7d0");
-    keeper(196, 58, v.trust, true);
+    var t = s.t, fl = Math.sin(t * 0.3) + Math.sin(t * 0.17);
+    back("hall", "#1a1a24", "#110e14");
+    view(52, 22, 60, 50, s, 6);
+    L(82, 22, 82, 72, "#0b0c12", 2); L(52, 47, 112, 47, "#0b0c12", 2);
+    keeper(196, 66, s.tale.vars.trust);
+    light(276, 70, 56 + fl * 2.5, "#ffb45a", 0.55);
+    P("#ffcf5a", [274.5, 74, 276, 66 - fl, 277.5, 74]); C(276, 72.6, 1.4, "#fff7d0");
   }
 
   function lamp(s) {
     var i, t = s.t, v = s.tale.vars;
-    view(0, 0, W, 98, s, 20);
-    if (s.red > 0) { R(0, 0, W, 98, al("#ff5a3c", 0.25 * s.red / 60)); glow(70, 22, 30, "#ff6a4a", 2 * s.red / 60); }
-    R(0, 96, W, 30, "#12141d"); R(0, 92, W, 5, "#0a0b11"); R(0, 0, W, 5, "#0a0b11");
-    for (i = 0; i < 7; i++) R(i * 50 - 2, 0, 4, 96, "#0a0b11");
-    for (i = 0; i < 6; i++) L(i * 60, A, i * 44 + 40, 98, "#1c1f2b", 1);
+    back("lamp", "#070b1c", "#0c0d14");
+    view(0, 0, W, 104, s, 20, 38);
+    if (s.red > 0) { R(0, 7, W, 89, al("#ff5a3c", 0.22 * s.red / 60)); light(70, 24, 60, "#ff6a4a", s.red / 60); }
+    for (i = 0; i < 7; i++) o.push(["grad", i * 50 - 2, 6.5, 4, 90, "#0a0b11", "#161924"]);
     if (v.lit) {
       var d = Math.cos(t * 0.03), k = Math.abs(d);
-      P(al("#fff3b0", 0.1 + 0.22 * k), [150, 58, 150 + d * 220, 34, 150 + d * 220, 86]);
-      P(al("#fff3b0", 0.06 + 0.12 * k), [150, 58, 150 - d * 220, 40, 150 - d * 220, 80]);
-      glow(150, 58, 58 + Math.sin(t * 0.15) * 3, "#fff3b0", 1.5);
+      P(al("#fff3b0", 0.07 + 0.12 * k), [150, 60, 150 + d * 230, 26, 150 + d * 230, 96]);
+      P(al("#fff3b0", 0.06 + 0.16 * k), [150, 60, 150 + d * 230, 42, 150 + d * 230, 80]);
+      P(al("#fff3b0", 0.05 + 0.1 * k), [150, 60, 150 - d * 230, 40, 150 - d * 230, 82]);
+      light(150, 60, 92 + Math.sin(t * 0.15) * 4, "#ffe9a0", 0.75);
+      G(150, 126, 70, "#ffd98a", 0.3);
     }
-    R(130, 94, 40, 22, "#262936", 3); R(124, 112, 52, 8, "#1b1d27", 2);
-    P(v.lit ? "#e9f4ffb0" : "#5e8299a0", [130, 26, 170, 26, 181, 58, 170, 92, 130, 92, 119, 58]);
-    P(v.lit ? "#ffffff60" : "#a9cbe040", [130, 26, 140, 26, 131, 58, 140, 92, 130, 92, 119, 58]);
-    for (i = 0; i < 6; i++) { var ly = 32 + i * 11, in0 = Math.abs(ly - 58) * 0.33; L(121 + in0, ly, 179 - in0, ly, v.lit ? "#ffffff90" : "#cfe6f450", 1); }
-    C(150, 58, 11, v.lit ? "#fff7d0" : "#34495a"); C(150, 58, 6, v.lit ? "#ffffff" : "#22323f");
-    R(128, 22, 44, 5, "#b8862f", 2); R(128, 90, 44, 5, "#b8862f", 2);
-    if (v.lit) P("#ffcf5a", [146, 62, 150, 48 - Math.sin(t * 0.3) * 2, 154, 62]);
+    o.push(kit.shape.image("lens", 112, 18, 76, 84));
+    if (v.lit) {
+      G(150, 60, 40, "#fff3b0", 0.95); G(150, 60, 17, "#ffffff", 1);
+      P("#ffcf5a", [146.5, 64, 150, 50 - Math.sin(t * 0.3) * 2, 153.5, 64]); C(150, 61.5, 2.6, "#ffffff");
+    }
     if (s.tale.knot === "kept") {
-      var x = 246, y = 66;
+      var x = 246, y = 72;
       P("#4b4566", [x - 10, A, x - 7, y + 8, x + 7, y + 8, x + 11, A]); L(x - 7, y + 12, x - 16, y + 30, "#4b4566", 4);
       C(x, y, 6, "#e6cfb8"); C(x + 1.5, y - 2.8, 6.2, "#f4f4f8"); C(x + 6, y - 3, 3.2, "#f4f4f8");
       C(x - 3, y + 0.6, 0.8, "#1a1a22"); L(x - 16, y + 30, x - 16, A, "#6b5a3a", 2);
+      L(x - 7, y + 8, x - 10, A, "#ffe9a0a0", 1.2); G(x - 4, y + 4, 22, "#ffe9a0", 0.3);
     }
   }
 
@@ -439,7 +421,8 @@ function game(ctx) {
     // A page that is too long loses its oldest lines (no page of the story is: test it when you change the text).
     var over = Math.ceil((ty - (y - 4)) / LH);
     if (over > 0) { var cut = lines.splice(0, over), up = lines.length ? lines[0].y - TY - LH / 2 : 0; cut.forEach(function (c) { n -= c.t.length; }); lines.forEach(function (ln) { ln.y -= up; }); }
-    s.lay = { lines: lines, btn: btn, n: n };
+    // On a short page the room between the words and the choices holds a strip: where you are, and what you carry.
+    s.lay = { lines: lines, btn: btn, n: n, strip: !s.end && y - 4 - ty >= 58 ? y - 47 : 0 };
     s.rev = 0; s.ch = 0; s.pick = 0;
   }
 
@@ -489,6 +472,58 @@ function game(ctx) {
     }
     mood(s);
     layout(s);
+  }
+
+  var PLACE = ["Shore", "Shed", "Door", "Cellar", "Hall", "Lamp"];
+  function strip(s, y) {
+    var v = s.tale.vars, seen = s.tale.seen, cur = SCENE[s.tale.knot], been = [0, 0, 0, 0, 0, 0], k, i, ny = y + 11;
+    for (k in seen) if (SCENE[k] < 6) been[SCENE[k]] = 1;
+    L(14, y, W - 14, y, "line", 1);
+    L(30, ny, 270, ny, "line", 1.5);
+    for (i = 0; i < 6; i++) {
+      var x = 30 + i * 48, here = i === cur;
+      if (here) { C(x, ny, 5.5, "a1"); C(x, ny, 2.2, "card"); }
+      else { C(x, ny, 3.2, been[i] ? "fg" : "line"); if (!been[i]) C(x, ny, 1.9, "card"); }
+      X(x, ny + 12, PLACE[i], here ? "fg" : "muted", here ? 9.5 : 8.5);
+    }
+    var bag = [];
+    if (v.oil) bag.push("lamp oil");
+    if (v.wick) bag.push("a wick");
+    if (v.rocket) bag.push("a signal rocket");
+    X(W / 2, y + 38, v.lit ? "The lamp is burning." : bag.length ? "You carry " + bag.join(", ") + "." : "You carry nothing yet.", "muted", 9.5);
+  }
+
+  // The demo's player: it reads the whole story ahead once (every path, from a copy of the tale) and keeps the list
+  // of choices that ends best. It never touches the tale itself.
+  function copy(v) {
+    if (!v || typeof v !== "object") return v;
+    var out = Array.isArray(v) ? [] : {};
+    for (var k in v) out[k] = copy(v[k]);
+    return out;
+  }
+  function flat(v) {
+    if (!v || typeof v !== "object") return String(v);
+    var out = "";
+    Object.keys(v).sort().forEach(function (k) { out += k + ":" + flat(v[k]) + ","; });
+    return out;
+  }
+  function plan(tale) {
+    var memo = {};
+    function best(tl) {
+      if (tl.ended) return { score: tl.vars.score + (tl.vars.lit ? 1000 : 0), path: null };
+      var key = tl.knot + "|" + flat(tl.vars) + "|" + flat(tl.used) + "|" + flat(tl.seen);
+      if (memo[key]) return memo[key];
+      var win = null;
+      for (var n = 0; n < tl.choices.length; n++) {
+        var r = best(T.choose(story, copy(tl), n));
+        if (!win || r.score > win.score) win = { score: r.score, path: { n: n, next: r.path } };
+      }
+      memo[key] = win || { score: -1, path: null };
+      return memo[key];
+    }
+    var list = [];
+    for (var p = best(copy(tale)).path; p; p = p.next) list.push(p.n);
+    return list;
   }
 
   // The last card: which ending this was, and the ones still to find.
@@ -564,6 +599,20 @@ function game(ctx) {
       }
       return s;
     },
+    // It lets the words arrive, takes the time a reader would, moves to its choice and presses.
+    bot: function (s) {
+      var lay = s.lay;
+      if (s.rev < lay.n || s.ch < 1) { s.botW = 0; return {}; }
+      if (!s.botPlan) { s.botPlan = plan(s.tale); s.botAt = 0; }
+      s.botW = (s.botW || 0) + 1;
+      var want = s.end || s.tale.ended ? 0 : s.botPlan[s.botAt] || 0;
+      if (s.botW < (s.end ? 320 : clamp(lay.n * 0.9, 120, 360))) { s.botGo = 0; return {}; }
+      if (s.pick !== want) { s.botGo = 0; return s.botW % 18 === 0 ? { down: true } : {}; }
+      s.botGo = (s.botGo || 0) + 1;
+      if (s.botGo < 36) return {};
+      if (!s.end && !s.tale.ended) s.botAt++;
+      return { a: true };
+    },
     draw: function (s) {
       var i, lay = s.lay, left = Math.floor(s.rev);
       o = [];
@@ -572,6 +621,7 @@ function game(ctx) {
       R(0, A, W, H - A, "card");
       meter(s);
       if (s.end) card(s);
+      else if (lay.strip) strip(s, lay.strip);
       for (i = 0; i < lay.lines.length && left > 0; i++) {
         var ln = lay.lines[i];
         X(14, ln.y, left >= ln.t.length ? ln.t : ln.t.slice(0, left), "fg", 12, "left");

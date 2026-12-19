@@ -140,6 +140,7 @@ export function layoutJs(layouts = [], games = null) {
     .join("\n");
 }
 
+
 /** The catalog as the card reads it: no code, covers as data: addresses. */
 export function cardData(bundle, opts = {}) {
   const games = (opts.games ?? bundle.games).map((g) => ({

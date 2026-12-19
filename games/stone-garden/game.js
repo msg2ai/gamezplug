@@ -1,13 +1,14 @@
 // Stone Garden: a pushing puzzle written as rewrite rules for kit.rules, the way of PuzzleScript. The six rules below
 // are the whole game: pushing, ponds that a stone fills, ice that a stone slides over, and a gate held open by weight
-// on a switch. The rest reads keys and swipes, glides the pieces (kit.tween), keeps stars (state.save) and paints.
+// on a switch. The rest reads keys and swipes, glides the pieces (kit.tween), keeps stars (state.save) and paints:
+// the ground and the tiles are pictures (art/, drawn from artwork/stone-garden/), lit by glows; the pieces stay crisp.
 function game(ctx) {
   var kit = ctx.kit, R = kit.rules, P = kit.pixel, S = kit.shape, T = kit.tween, U = kit.ui, FX = kit.fx;
   var W = 270, H = 300, CELL = 30, TOP = 34, BH = 210, HOLD = 26;
   var dark = ctx.mode === "dark";
   var C = dark
-    ? { lawn: "#2a4a36", lawn2: "#254231", tuft: "#3a6b48", hedgeD: "#143222", hedge: "#1f5a37", leaf: "#2f7a4a", leafHi: "#4da468", water: "#1f5f8f", waterD: "#174a70", wave: "#8ccdf0", ice: "#86c3da", iceHi: "#d6f2fb", iceLo: "#5f9fb8", gold: "#ffd166", goldD: "#a87a22", slab: "#8a929b", slabHi: "#b9c0c8", sw: "#c3a0ff", swD: "#5d3fa8", wood: "#b07a40", woodD: "#6b4520", sill: "#565d66", sill2: "#6b737d", shade: "#00000040", pad: "#3f9a55", petal: "#ffd9ec", dim: "#5b6b62" }
-    : { lawn: "#cfe8b9", lawn2: "#c1dfa8", tuft: "#9bc882", hedgeD: "#225a36", hedge: "#2f7a48", leaf: "#3f9558", leafHi: "#74c488", water: "#58a8de", waterD: "#3b8ac2", wave: "#e8f6ff", ice: "#cdeefa", iceHi: "#ffffff", iceLo: "#9fd2e8", gold: "#e3a400", goldD: "#8f6400", slab: "#9aa1a8", slabHi: "#c9ced4", sw: "#8a5cf0", swD: "#4d2fa3", wood: "#b9834a", woodD: "#7a5128", sill: "#aab1b9", sill2: "#c3c9cf", shade: "#00000026", pad: "#3f9a55", petal: "#ff8fbf", dim: "#a9b7a4" };
+    ? { water: "#1f5f8f", wave: "#8ccdf0", iceHi: "#d6f2fb", gold: "#ffd166", goldD: "#a87a22", sw: "#c3a0ff", swD: "#5d3fa8", wood: "#b07a40", woodD: "#6b4520", dim: "#5b6b62" }
+    : { water: "#58a8de", wave: "#e8f6ff", iceHi: "#ffffff", gold: "#e3a400", goldD: "#8f6400", sw: "#8a5cf0", swD: "#4d2fa3", wood: "#b9834a", woodD: "#7a5128", dim: "#a9b7a4" };
 
   var puzzle = R.compile({
     layers: [["pond", "bridge", "ice", "sill"], ["plate", "switch"], ["gardener", "hedge", "stone", "gate"]],
@@ -45,6 +46,8 @@ function game(ctx) {
   var PAR = [3, 16, 16, 22, 35, 11, 15, 27, 8, 19, 27, 35];
   var NAMES = ["First Stone", "Two Plates", "The Pond", "Stepping Stone", "Twin Ponds", "First Frost", "Backstop", "Thin Ice", "The Gate", "No Way Back", "Doorstop", "Grand Garden"];
   var HINTS = ["Push the stone onto the gold plate", "Stones only move when pushed", "A stone fills a pond and makes a path", "", "", "On ice a stone slides until it is stopped", "", "", "Weight on the round switch opens the gate", "A gate stays open while something is in it", "", ""];
+  // The fewest moves through each garden, for the demo (bot): l, r, u, d.
+  var SOLVE = "rrr lurrrrlldlldrrrr lurrdddluulurrrr rudrddlulurrrrrlddrruu rdrllddrulurrrrurddullldlddruulurrr lurdddrrruu ddrrrruulllllur lurdlddruudrdruulurullldrrr dulurrrr rudrrrururdddululdd durrrurddullluuldldrrrrdruu lldrddrdlllurrrrruuddlluulldrddllur".split(" ");
   var WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
   var TUNES = [
     [["E4 G4 A4:2 G4 E4 D4:2 E4 G4 B4:2 A4 G4 E4:2 C5 B4 A4:2 G4 A4 E4:2 D4 E4 G4:2 E4 D4 C4:2", "A2:4 E3:4 G2:4 D3:4 F2:4 C3:4 G2:4 C3:4"], { tempo: 84, volume: 0.3 }],
@@ -67,6 +70,10 @@ function game(ctx) {
     "....fffffff....", "..bbbbbbbbbbb..", ".fbbbbbbbbbbbf.", ".fbbbbbbbbbbbf.", "..BBBBBBBBBBB..", "...ppp...ppp...", "...kkk...kkk...",
   ], SKIN);
 
+  // Pictures: the ground of the mode, and a sheet of tiles in cells of 72 pixels (the middle 60 is the tile), with a
+  // row for the day and a row for the night.
+  var GROUND = dark ? "ground-dark" : "ground-light", PLQ = dark ? "#0c1a16cc" : "#fffef4d4";
+  function pic(n, px, py) { return S.image("tiles", px, py, CELL, CELL, 1, { x: n * 72 + 6, y: (dark ? 78 : 6), w: 60, h: 60 }); }
   function r2(v) { return Math.round(v * 100) / 100; }
   function star(cx, cy, r, colour) {
     var pts = [];
@@ -251,22 +258,18 @@ function game(ctx) {
   // ---- Painting ----
   function tile(out, name, px, py, cx, cy, s) {
     var i, m = CELL;
-    if (name === "pond") {
-      out.push(S.rect(px, py, m, m, C.water), S.rect(px, py, m, 3, C.waterD));
-      var ph = ((s.t + cx * 37 + cy * 53) % 150) / 150;
-      if (ph < 0.6) {
-        var rr = 2 + ph * 16;
-        out.push(S.circle(px + 15, py + 16, r2(rr), C.wave + (ph < 0.3 ? "70" : "38")), S.circle(px + 15, py + 16, r2(Math.max(0, rr - 1.6)), C.water));
-      }
-      if ((cx + cy) % 2) out.push(S.circle(px + 21, py + 22, 4, C.pad), S.rect(px + 21, py + 20, 4, 2, C.water));
-      out.push(S.rect(px + 4 + ((s.t >> 3) + cx * 9) % 16, py + 8, 6, 1.5, C.wave, 1));
-    } else if (name === "bridge") {
-      out.push(S.rect(px, py, m, m, C.water), S.rect(px, py, m, 3, C.waterD), S.rect(px + 2, py + 3, m - 4, m - 5, "#5f6872", 7), S.rect(px + 2, py + 2, m - 4, m - 7, C.slab, 7), S.rect(px + 6, py + 5, 10, 3, C.slabHi, 2), S.circle(px + 21, py + 17, 2, C.leaf), S.circle(px + 9, py + 19, 1.5, C.leaf));
+    if (name === "pond" || name === "bridge") {
+      out.push(pic(name === "pond" ? 4 : 6, px, py));
+      // Light on the water: a glint that wanders and a ripple line that drifts.
+      var ph = Math.sin((s.t + cx * 37 + cy * 53) / 26);
+      out.push(S.glow(r2(px + 12 + ph * 5), r2(py + 11 + ph * 2), 8, "#ffffff", r2(0.16 + 0.12 * ph)));
+      if (name === "pond") out.push(S.rect(px + 5 + ((s.t >> 3) + cx * 9) % 14, py + 9, 6, 1.2, C.wave, 1), S.rect(px + 7 + ((s.t >> 4) + cy * 5) % 10, py + 17, 4, 1, C.wave + "90", 1));
     } else if (name === "ice") {
-      out.push(S.rect(px, py, m, m, C.iceLo), S.rect(px + 1, py + 1, m - 2, m - 2, C.ice, 3), S.line(px + 6, py + 12, px + 13, py + 5, C.iceHi, 2), S.line(px + 16, py + 24, px + 24, py + 16, C.iceHi, 1.5));
-      if ((s.t + cx * 41 + cy * 17) % 90 < 12) out.push(star(px + 22, py + 8, 3.5, C.iceHi));
+      out.push(pic(5, px, py));
+      if ((s.t + cx * 41 + cy * 17) % 90 < 12) out.push(S.glow(px + 22, py + 8, 8, "#ffffff", 0.7), star(px + 22, py + 8, 3.5, C.iceHi));
     } else if (name === "sill") {
-      out.push(S.rect(px, py, m, m, C.sill), S.rect(px + 2, py + 2, 12, 12, C.sill2, 2), S.rect(px + 16, py + 16, 12, 12, C.sill2, 2));
+      out.push(pic(7, px, py));
+      if (s.gate < 0.5) out.push(S.glow(px + 15, py + 15, 20, C.sw, r2(0.5 - s.gate)));
       var gh = Math.round(4 + 20 * s.gate);
       out.push(S.rect(px + 2, py + m - 3 - gh, 4, gh + 2, C.woodD, 1), S.rect(px + m - 6, py + m - 3 - gh, 4, gh + 2, C.woodD, 1));
       if (s.gate > 0.15) {
@@ -277,20 +280,23 @@ function game(ctx) {
     } else if (name === "plate") {
       var on = s.board.cells[cy * s.board.w + cx][2] === "stone";
       var pu = on ? 0 : Math.sin(s.t / 14 + cx) * 0.8;
-      out.push(S.rect(px + 1, py + 2, m - 2, m - 3, C.goldD, 6), S.rect(px + 1, py + 1, m - 2, m - 4, C.gold, 6), S.rect(r2(px + 7 - pu), r2(py + 6 - pu), r2(m - 14 + 2 * pu), r2(m - 14 + 2 * pu), C.goldD + "66", 4));
+      out.push(S.glow(px + 15, py + 15, r2(25 + pu * 3), dark ? "#ffc93c" : "#fff0a0", r2((dark ? 0.7 : 0.8) + pu * 0.15)));
+      out.push(S.rect(px + 1, py + 2, m - 2, m - 3, C.goldD, 6), S.rect(px + 1, py + 1, m - 2, m - 4, C.gold, 6), S.grad(px + 3, py + 2, m - 6, 9, "#ffffff70", "#ffffff00", 5), S.rect(r2(px + 7 - pu), r2(py + 6 - pu), r2(m - 14 + 2 * pu), r2(m - 14 + 2 * pu), C.goldD + "66", 4));
       for (i = 0; i < 4; i++) out.push(S.circle(px + (i % 2 ? 5 : m - 5), py + (i < 2 ? 5 : m - 7), 1.2, C.goldD));
     } else if (name === "switch") {
       var dn = s.board.cells[cy * s.board.w + cx][2] !== "";
+      out.push(S.glow(px + 15, py + 16, 24, "#b58cff", dn ? 0.35 : r2(0.65 + Math.sin(s.t / 11) * 0.12)));
       out.push(S.circle(px + 15, py + 17, 11, C.swD), S.circle(px + 15, py + (dn ? 16 : 14), 10, C.sw), S.poly(C.swD, [px + 15, py + (dn ? 11 : 9), px + 19, py + (dn ? 16 : 14), px + 15, py + (dn ? 21 : 19), px + 11, py + (dn ? 16 : 14)]));
+      if (!dn) out.push(S.glow(px + 12, py + 10, 6, "#ffffff", 0.5));
     } else if (name === "hedge") {
-      out.push(S.rect(px, py, m, m, C.hedgeD), S.rect(px, py - 2, m, m - 4, C.hedge, 6), S.rect(px + 2, py - 1, m - 4, 9, C.leaf, 4));
-      var h = cx * 7 + cy * 13;
-      out.push(S.circle(px + 6 + h % 5, py + 5, 2, C.leafHi), S.circle(px + 18 + h % 7, py + 8 + h % 4, 2, C.leafHi), S.circle(px + 9 + h % 9, py + 16, 2, C.leaf), S.circle(px + 21 - h % 6, py + 19, 1.6, C.hedgeD));
-      if (h % 11 === 0) out.push(S.circle(px + 14, py + 11, 2.2, C.petal), S.circle(px + 14, py + 11, 0.9, "#ffe066"));
+      // A hedge with lawn in front of it shows its face; one with hedge in front of it is all leaves.
+      var below = s.board.cells[(cy + 1) * s.board.w + cx], h = cx * 7 + cy * 13;
+      out.push(pic((below && below[2] === "hedge" ? 0 : 2) + (h % 3 === 0 ? 1 : 0), px, py));
     }
   }
   function stoneAt(out, x, y, lit, held) {
-    out.push(S.rect(r2(x + 3), r2(y + 24), 24, 5, C.shade, 3));
+    out.push(S.glow(r2(x + 16), r2(y + 24), 13, "#000000", 0.55));
+    if (lit) out.push(S.glow(r2(x + 15), r2(y + 15), 27, "#ffd166", dark ? 0.75 : 0.6));
     P.draw(STONE, x, y, { scale: 2 }).forEach(function (r) { out.push(r); });
     if (lit) out.push(S.line(r2(x + 19), r2(y + 5), r2(x + 22), r2(y + 8), C.gold, 2.4), S.line(r2(x + 22), r2(y + 8), r2(x + 27), r2(y + 1), C.gold, 2.4));
     // A stone hides the switch it holds down, so it wears the switch's mark.
@@ -299,13 +305,10 @@ function game(ctx) {
   function board(s, out) {
     var b = s.board, o = origin(b), x, y;
     var zoom = T.at(s, "in", 1);
-    out.push(S.rect(o.x - 3, o.y - 5, b.w * CELL + 6, b.h * CELL + 8, C.hedgeD, 8), S.rect(o.x, o.y, b.w * CELL, b.h * CELL, C.lawn));
+    // The picture is the lawn; a faint chequer keeps the grid readable.
     for (y = 0; y < b.h; y++) for (x = 0; x < b.w; x++) {
-      var px = o.x + x * CELL, py = o.y + y * CELL, cell = b.cells[y * b.w + x], q = x * 11 + y * 5;
-      if (cell[2] === "hedge" || cell[0]) continue;
-      if ((x + y) % 2) out.push(S.rect(px, py, CELL, CELL, C.lawn2));
-      if (!cell[1] && q % 4 === 0) out.push(S.rect(px + 6 + q % 13, py + 9 + q % 11, 2, 5, C.tuft, 1), S.rect(px + 9 + q % 13, py + 11 + q % 11, 2, 4, C.tuft, 1));
-      if (!cell[1] && q % 9 === 2) out.push(S.circle(px + 21, py + 21, 2, C.petal), S.circle(px + 21, py + 21, 0.9, "#ffe066"));
+      var cell = b.cells[y * b.w + x];
+      if (cell[2] !== "hedge" && !cell[0] && (x + y) % 2) out.push(S.rect(o.x + x * CELL, o.y + y * CELL, CELL, CELL, dark ? "#00000024" : "#2a6a2a1c"));
     }
     var mvTo = s.mv ? s.mv.to : -1;
     R.each(b, function (name, cx, cy, layer) {
@@ -313,9 +316,27 @@ function game(ctx) {
       var at = cy * b.w + cx;
       tile(out, name === "bridge" && s.mv && s.mv.sink && at === mvTo ? "pond" : name, o.x + cx * CELL, o.y + cy * CELL, cx, cy, s);
     });
+    // Light comes from the top left: a hedge throws a soft shadow on what lies below it and to its right.
+    for (y = 1; y <= b.h; y++) for (x = 0; x < b.w; x++) {
+      var here = b.cells[y * b.w + x], up = b.cells[(y - 1) * b.w + x], lf = x > 0 && here ? b.cells[y * b.w + x - 1] : null;
+      if (here && here[2] === "hedge") continue;
+      if (up[2] === "hedge") out.push(S.grad(o.x + x * CELL, o.y + y * CELL, CELL, 9, dark ? "#00000080" : "#0a2a1466", "#00000000"));
+      if (lf && lf[2] === "hedge") out.push(S.rect(o.x + x * CELL, o.y + y * CELL, 2, CELL, "#0a2a1430"), S.rect(o.x + x * CELL, o.y + y * CELL, 5, CELL, "#0a2a1420"));
+    }
     if (s.click && s.click.t > 0) {
-      var cc = centre(b, s.click.i), k = 1 - s.click.t / 22, ring = s.click.k === 1 ? C.wave : s.click.k === 2 ? C.sw : C.gold;
-      out.push(S.circle(cc.x, cc.y, r2(6 + k * 14), ring + (k < 0.5 ? "90" : "40")), S.circle(cc.x, cc.y, r2(3 + k * 13), s.click.k === 1 ? C.water : s.click.k === 2 ? C.swD : C.goldD));
+      var cc = centre(b, s.click.i), k = 1 - s.click.t / 22;
+      out.push(S.glow(cc.x, cc.y, r2(12 + k * 26), s.click.k === 1 ? "#dff4ff" : s.click.k === 2 ? "#c3a0ff" : "#ffe08a", r2(1 - k)));
+    }
+    var g = find(b, "gardener", 2), gx = 0, gy = 0, i;
+    if (g >= 0) {
+      gx = o.x + T.at(s, "gx", g % b.w) * CELL;
+      gy = o.y + T.at(s, "gy", Math.floor(g / b.w)) * CELL;
+      // By night the gardener carries a lantern.
+      if (dark) out.push(S.glow(r2(gx + 15), r2(gy + 16), 52, "#ffcf7a", r2(0.42 + Math.sin(s.t / 7) * 0.03)));
+    }
+    if (s.cel > 0) for (i = 0; i < b.cells.length; i++) if (b.cells[i][1] === "plate") {
+      var pc = centre(b, i);
+      out.push(S.glow(pc.x, pc.y, r2(30 + Math.sin(s.cel / 8) * 10), "#fff1b8", 0.7));
     }
     R.each(b, function (name, cx, cy, layer) {
       if (layer !== 2 || name !== "stone" || cy * b.w + cx === mvTo) return;
@@ -323,24 +344,30 @@ function game(ctx) {
       stoneAt(out, o.x + cx * CELL, o.y + cy * CELL - (lit && s.cel > 0 ? Math.abs(Math.sin(s.cel / 5)) * 4 : 0), lit, b.cells[cy * b.w + cx][1] === "switch");
     });
     if (s.mv) stoneAt(out, o.x + T.at(s, "sx", 0) * CELL, o.y + T.at(s, "sy", 0) * CELL, false);
-    var g = find(b, "gardener", 2);
     if (g >= 0) {
-      var gx = o.x + T.at(s, "gx", g % b.w) * CELL, gy = o.y + T.at(s, "gy", Math.floor(g / b.w)) * CELL;
       var tw = s.tweens && s.tweens.gx ? s.tweens.gx.t / s.tweens.gx.d : 1;
       var hop = tw < 1 ? Math.sin(tw * Math.PI) * 3 : 0;
       var w = WAYS[s.bd] || [0, 0], lean = s.push > 0 ? 2 : 0, bump = s.bump > 0 ? Math.sin(s.bump / 9 * Math.PI) * 4 : 0;
       if (s.cel > 0) hop = Math.abs(Math.sin(s.cel / 6)) * 7;
       gx += w[0] * (lean + bump);
       gy += w[1] * (lean + bump) - hop - (zoom < 1 ? (1 - zoom) * 10 : 0);
-      out.push(S.rect(r2(gx + 4), r2(gy + 26 + hop), 22, 4, C.shade, 2));
+      out.push(S.glow(r2(gx + 15), r2(gy + 27 + hop), r2(11 - hop * 0.4), "#000000", 0.5));
       P.draw(s.look ? BACK : FRONT, r2(gx), r2(gy - 1), { scale: 2, flip: s.face < 0 }).forEach(function (r) { out.push(r); });
       if (!s.look && s.t % 190 < 7) out.push(S.rect(r2(gx + 6), r2(gy + 11), 18, 2, SKIN.f));
+    }
+    // Fireflies by night, sun motes by day: small lights that drift over the garden.
+    for (i = 0; i < 6; i++) {
+      var fx = 135 + Math.sin(s.t / (70 + i * 13) + i * 2.1) * 118, fy = TOP + BH / 2 + Math.cos(s.t / (55 + i * 9) + i * 1.3) * 96;
+      var fl = 0.5 + 0.5 * Math.sin(s.t / (9 + i) + i);
+      if (dark) out.push(S.glow(r2(fx), r2(fy), 7, "#d8ff8a", r2(0.25 + 0.6 * fl)), S.circle(r2(fx), r2(fy), 0.8, "#f4ffc8"));
+      else if (i < 4) out.push(S.glow(r2(fx), r2(fy), 5, "#fffbe0", r2(0.2 + 0.4 * fl)));
     }
   }
   function hud(s, out) {
     var b = s.board, n = s.level - 1, l = limits(n), now = starsFor(n, Math.max(b.turns, 1));
     out.push(S.rect(MENU.x, MENU.y, MENU.w, MENU.h, "card2", 6), S.text(MENU.x + MENU.w / 2, MENU.y + MENU.h / 2, "Menu", "fg", 10));
     out.push(S.rect(RETRY.x, RETRY.y, RETRY.w, RETRY.h, "card2", 6), S.text(RETRY.x + RETRY.w / 2, RETRY.y + RETRY.h / 2, "Retry", "fg", 10));
+    out.push(S.rect(W - 124, 7, 118, 20, PLQ, 6), S.rect(20, 250, 230, 48, PLQ, 10));
     out.push(S.text(W - 62, 17, b.turns + (b.turns === 1 ? " move" : " moves"), "fg", 11, "right"));
     stars3(out, W - 32, 17, 6.5, now, 15);
     out.push(S.text(W / 2, 261, s.level + ". " + NAMES[n], "fg", 12));
@@ -370,7 +397,7 @@ function game(ctx) {
   }
   function map(s, out) {
     var i, tot = total(s);
-    for (i = 0; i < 9; i++) out.push(S.rect(i * 30, 0, 30, 6, i % 2 ? C.hedge : C.leaf), S.rect(i * 30, H - 6, 30, 6, i % 2 ? C.leaf : C.hedge));
+    out.push(S.rect(30, 5, 210, 48, PLQ, 10), S.rect(20, 250, 230, 40, PLQ, 10));
     P.draw(FRONT, 40, 15, { scale: 2 }).forEach(function (r) { out.push(r); });
     P.draw(STONE, 200, 16, { scale: 2 }).forEach(function (r) { out.push(r); });
     out.push(S.text(W / 2, 24, "Stone Garden", "fg", 17), star(W / 2 - 26, 43, 6, C.gold), S.text(W / 2 - 16, 44, tot + " of " + 3 * LEVELS, "muted", 11, "left"));
@@ -498,8 +525,26 @@ function game(ctx) {
       if (dir) move(s, dir);
       return s;
     },
+    // The demo: the shortest way through each garden, one unhurried key at a time, then Next on the panel.
+    bot: function (s) {
+      var want = {}, n = (Number(s.bn) || 0) + 1;
+      s.bn = n;
+      if (s.bk) { s.bk = 0; s.bn = 0; return want; }
+      if (s.mode === 1) {
+        var way = SOLVE[s.level - 1].charAt(s.board.turns);
+        if (s.ev || s.mv || s.cel > 0 || !way || n < (s.board.turns ? 13 : 45)) return want;
+        want[way === "l" ? "left" : way === "r" ? "right" : way === "u" ? "up" : "down"] = true;
+      } else if (s.mode === 2) {
+        if (s.pt < 95) return want;
+        if (s.pick !== 0) want.left = true;
+        else want.a = true;
+      } else if (n < 30) return want;
+      else want.a = true;
+      s.bk = 1;
+      return want;
+    },
     draw: function (s) {
-      var out = [S.rect(0, 0, W, H, "bg")];
+      var out = [S.grad(0, 0, W, H, dark ? "#173a2c" : "#bfe39c", dark ? "#2c333f" : "#d2c3a2"), S.image(GROUND, 0, 0, W, H)];
       if (s.mode === 0) map(s, out);
       else {
         board(s, out);

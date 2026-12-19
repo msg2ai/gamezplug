@@ -227,6 +227,62 @@ function game(ctx) {
     if (s.ready > 0) out.push(["text", W / 2, 150, "Wave " + s.wave, "#ffe066", 14]);
     return kit.fx.draw(s, out);
   }
+  // The demo player (and the checker's proof): it steps out from under embers, leads its shots at the lowest rock of
+  // a column, and goes for a falling star when one is in reach. It reads the state and keeps one note: s.botT.
+  function bot(s) {
+    var want = {}, x = s.x, es = 1.8 + s.wave * 0.1, low = {}, goal = null, aim = x, best = 1e9, i, k, p, t, a, c, d;
+    if (s.ready > 0 || s.over) return want;
+    // Would going to cx (and staying) meet an ember? Each ember closes a band of the hill for a short time.
+    function safe(cx) {
+      for (var j = 0; j < s.embers.length; j++) {
+        var e = s.embers[j], t0 = (GROUND - 24 - e.y) / es - 2, t1 = (GROUND - 4 - e.y) / es + 2;
+        var near = Math.abs(e.x - x) < 13, end = Math.abs(e.x - cx) < 13, dir = cx > x ? 1 : -1;
+        var tin = near ? 0 : ((e.x - x) * dir - 13) / 2.2, tout = end ? 1e9 : ((e.x - x) * dir + 13) / 2.2;
+        if (!near && !end && (e.x - x) * dir < 0) continue;
+        if (!near && !end && (e.x - cx) * dir > 0) continue;
+        if (tin < t1 && tout > t0) return false;
+      }
+      return true;
+    }
+    var v = (s.vx > 0 ? 1 : -1) * Math.abs(s.vx) * (1 + (35 - s.rocks.length) / 25);
+    s.rocks.forEach(function (r) {
+      if (!low[r.c] || r.r > low[r.c].r) low[r.c] = r;
+    });
+    for (c in low) {
+      k = low[c];
+      p = pos(s, k);
+      t = (GROUND - 31 - p.y) / 5;
+      a = p.x + v * t;
+      a = p.x + v * (t + Math.abs(a - x) / 2.2);
+      a = p.x + v * (t + Math.abs(a - x) / 2.2);
+      if (a < 14 || a > W - 14) continue;
+      d = Math.abs(a - x) - k.r * 30 - (s.botT === k.c * 8 + k.r ? 30 : 0);
+      if (d < best) {
+        best = d;
+        goal = k;
+        aim = a;
+      }
+    }
+    s.botT = goal ? goal.c * 8 + goal.r : -1;
+    var shot = goal && Math.abs(aim - x) < 3;
+    s.stars.forEach(function (st) {
+      if (Math.abs(st.x - x) / 2.2 < (GROUND - 6 - st.y) / 1.2 && st.y > 120) aim = st.x;
+    });
+    if (s.hurt === 0) {
+      best = 1e9;
+      d = x;
+      for (c = 14; c <= W - 14; c += 2)
+        if (Math.abs(c - aim) < best && safe(c)) {
+          best = Math.abs(c - aim);
+          d = c;
+        }
+      if (!safe(x) || best < 1e9) aim = d;
+    }
+    if (aim > x + 1.2) want.right = true;
+    else if (aim < x - 1.2) want.left = true;
+    if (shot && s.cool === 0) want.a = true;
+    return want;
+  }
   return {
     width: W,
     height: H,
@@ -236,5 +292,6 @@ function game(ctx) {
     start: start,
     step: step,
     draw: draw,
+    bot: bot,
   };
 }

@@ -251,3 +251,8 @@
 .g-player [hidden] {
   display: none !important;
 }
+.g-watch {
+  height: 34px;
+  font-size: 13px;
+  background: transparent;
+}

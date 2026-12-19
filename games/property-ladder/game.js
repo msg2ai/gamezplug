@@ -668,6 +668,91 @@ function game(ctx) {
     return o;
   }
 
+  // ---- The demo player (and the checker's proof) ----
+  // It plays one move about every quarter of a second. It keeps its best homes in the top-left corner along a snake,
+  // looks two moves ahead (over every place the next tent could land), and sells as soon as a buyer's home stands,
+  // unless the next market pays more and the buyer will wait for it. The game has no last move while buyers keep
+  // freeing squares, so after eight and a half minutes (step 31,000) it stops selling and trading up and lets the
+  // board fill: the checker needs a game that ends.
+  var SNAKE = [15, 14, 13, 12, 8, 9, 10, 11, 7, 6, 5, 4, 0, 1, 2, 3], KEY = ["up", "right", "down", "left"];
+  // One move on a plain board of 16 rungs, the way move() does it; null if nothing moves.
+  function slide(g, d) {
+    var o = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], moved = false, i, j, at, to, v, pos, last, lastAt;
+    for (i = 0; i < N; i++) {
+      pos = 0;
+      last = 0;
+      for (j = 0; j < N; j++) {
+        at = d === 0 ? j * N + i : d === 2 ? (N - 1 - j) * N + i : d === 3 ? i * N + j : i * N + N - 1 - j;
+        v = g[at];
+        if (!v) continue;
+        if (last === v && v < TOP) {
+          o[lastAt] = v + 1;
+          last = 0;
+          moved = true;
+        } else {
+          to = d === 0 ? pos * N + i : d === 2 ? (N - 1 - pos) * N + i : d === 3 ? i * N + pos : i * N + N - 1 - pos;
+          pos++;
+          if (to !== at) moved = true;
+          o[to] = last = v;
+          lastAt = to;
+        }
+      }
+    }
+    return moved ? o : null;
+  }
+  function rate(g) {
+    var v = 0, i;
+    for (i = 0; i < 16; i++) v += g[i] ? SNAKE[i] * Math.pow(3, g[i]) : 200;
+    return v;
+  }
+  function bot(s) {
+    var want = {}, g = [], end = s.t > 31000, od = s.order, tl, best = -1, bestV = -1e18, d, e, i, a, b, v, n, m;
+    if (s.over || s.t % 16 !== 8) return want;
+    tl = sellable(s);
+    if (tl) {
+      // Sell now, unless the next market pays more and comes before the buyer leaves.
+      if (s.stuck || (!end && !(MK[SEQ[(s.mi + 1) % SEQ.length]][1] > MK[s.mkt][1] && od.left > s.ml + 1))) {
+        want.a = true;
+        return want;
+      }
+    }
+    for (i = 0; i < 16; i++) g.push(0);
+    s.tiles.forEach(function (t) {
+      if (!t.gone) g[t.r * N + t.c] = t.t;
+    });
+    for (d = 0; d < 4; d++) {
+      a = slide(g, d);
+      if (!a) continue;
+      if (end) {
+        // Winding down: the move that leaves the fewest free squares.
+        v = 0;
+        for (i = 0; i < 16; i++) if (a[i]) v++;
+      } else {
+        v = 0;
+        n = 0;
+        for (i = 0; i < 16; i++) {
+          if (a[i]) continue;
+          a[i] = 1;
+          m = rate(a);
+          for (e = 0; e < 4; e++) {
+            b = slide(a, e);
+            if (b) m = Math.max(m, rate(b));
+          }
+          a[i] = 0;
+          v += m;
+          n++;
+        }
+        v = n ? v / n : rate(a);
+      }
+      if (v > bestV) {
+        bestV = v;
+        best = d;
+      }
+    }
+    if (best >= 0) want[KEY[best]] = true;
+    return want;
+  }
+
   return {
     width: W,
     height: H,
@@ -676,6 +761,7 @@ function game(ctx) {
     help: "Arrows slide homes: two of the same trade up. Sell when a buyer wants a home you have. Lake and park homes sell for 50% more; booms pay double.",
     start: start,
     step: step,
-    draw: draw
+    draw: draw,
+    bot: bot
   };
 }

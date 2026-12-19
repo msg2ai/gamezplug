@@ -5,3 +5,4 @@ A space shooter from a hilltop observatory: slide the telescope and break up the
 - Play: `npm run dev`, then http://localhost:8787/play/comet-watch
 - Origin: first made for BizPlug's activities kit ([msg2ai/bizplug-plugins](https://github.com/msg2ai/bizplug-plugins/tree/main/activities/comet-watch)), MIT, and moved here unchanged in play.
 - Cover art: made for this repository, MIT.
+- Demo: "Watch a demo" plays it with the game's own bot (`bot` in game.js): it dodges embers and leads its shots until the field gets too fast, around wave 9.

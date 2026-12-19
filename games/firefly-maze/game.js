@@ -270,6 +270,105 @@ function game(ctx) {
     if (s.ready > 0) out.push(["text", (W * T) / 2, 9 * T + T / 2, s.level > 1 && s.ready > 60 ? "Night " + s.level : "Ready", "#fff27a", 12]);
     return out;
   }
+  // The demo player (and the checker's proof). It knows how far every path tile is from every other, so at each tile
+  // it takes the nearest dew drop it can reach well before any beetle can, hunts pale beetles while the lantern
+  // lasts, and otherwise keeps its distance. A garden has no last night, so after about nine minutes (step 32,000)
+  // it stops being careful and lets the beetles end the game: the checker needs a game that ends.
+  var DIST = null;
+  var ROOM = 8; // fewer safe tiles than this ahead is a trap
+  function dists() {
+    DIST = [];
+    for (var a = 0; a < W * H; a++) {
+      if (wall(a % W, Math.floor(a / W))) continue;
+      var d = (DIST[a] = []), q = [a], i = 0;
+      d[a] = 0;
+      while (i < q.length) {
+        var c = q[i++];
+        for (var k = 0; k < 4; k++) {
+          var v = DIRS[NAMES[k]], n = c + v[0] + v[1] * W;
+          if (d[n] === undefined && !wall(n % W, Math.floor(n / W))) {
+            d[n] = d[c] + 1;
+            q.push(n);
+          }
+        }
+      }
+    }
+  }
+  function bot(s) {
+    var f = s.fly, fp = flyPace(s), here = f.y * W + f.x, end = s.t > 32000, th = [], prey = [], want = {}, M = end ? -1e9 : 13;
+    var nest = NEST.y * W + NEST.x, np = Math.max(6, 11 - s.level), i, k, v, n, c;
+    if (s.over || s.ready > 0) return want;
+    if (!DIST) dists();
+    // Every beetle is a threat: [the tile it is at or going to, steps until it can leave it, steps a tile].
+    s.bugs.forEach(function (b) {
+      var w = DIRS[b.dir], at = b.p > 0 ? b.x + w[0] + (b.y + w[1]) * W : b.x + b.y * W;
+      if (b.home) th.push([nest, 60, np]);
+      else if (b.wait > 0) th.push([nest, b.wait, np]);
+      else if (b.pale) {
+        if (s.pale > 30) prey.push(at, b.x + b.y * W);
+        th.push([at, s.pale, np]);
+      } else {
+        th.push([at, b.p > 0 ? (1 - b.p) * np : 0, np]);
+        if (b.p > 0 && b.p < 0.6) th.push([b.x + b.y * W, 0, np]);
+        if (end) prey.push(at);
+      }
+    });
+    // How long before a beetle could be on a tile, counted from when the firefly gets there.
+    function slack(tile, t) {
+      var m = 1e9;
+      for (var j = 0; j < th.length; j++) m = Math.min(m, th[j][1] + DIST[th[j][0]][tile] * th[j][2] - t);
+      return m;
+    }
+    if (f.p > 0) {
+      v = DIRS[f.dir];
+      if (slack(here + v[0] + v[1] * W, (1 - f.p) * fp) <= M && slack(here, f.p * fp) > M) want[BACK[f.dir]] = true;
+      return want;
+    }
+    // At a tile: for each way on, look outwards along safe tiles and note how much room there is, and how far the
+    // nearest pale beetle and dew drop are. Take a pale beetle first, else the dew, but never a way with little room.
+    var order = [f.dir].concat(NAMES), best = null, bestV = -1e9, far = f.dir, farS = -1e9, done = {};
+    for (k = 0; k < order.length; k++) {
+      v = DIRS[order[k]];
+      n = here + v[0] + v[1] * W;
+      if (done[n] || wall(n % W, Math.floor(n / W))) continue;
+      done[n] = 1;
+      c = slack(n, fp);
+      if (c > farS) {
+        farS = c;
+        far = order[k];
+      }
+      if (c <= M) continue;
+      var q = [[n, fp]], seen = {}, dew = 0, hunt = 0, j, e, x;
+      seen[n] = 1;
+      for (i = 0; i < q.length; i++) {
+        e = q[i];
+        if (!hunt && prey.indexOf(e[0]) >= 0 && (end || e[1] < s.pale - 10)) hunt = e[1];
+        if (!dew && s.dew[(e[0] % W) + "," + Math.floor(e[0] / W)]) dew = e[1];
+        for (j = 0; j < 4; j++) {
+          v = DIRS[NAMES[j]];
+          x = e[0] + v[0] + v[1] * W;
+          if (seen[x] || wall(x % W, Math.floor(x / W))) continue;
+          seen[x] = 1;
+          if (slack(x, e[1] + fp) > M) q.push([x, e[1] + fp]);
+        }
+      }
+      if (!dew) {
+        // No dew within safe reach this way: still drift towards the nearest drop.
+        dew = 1e4;
+        for (x in s.dew) {
+          e = x.split(",");
+          dew = Math.min(dew, 1e3 + DIST[n][Number(e[0]) + Number(e[1]) * W]);
+        }
+      }
+      c = q.length < ROOM ? q.length - 1e6 : hunt ? 1e6 - hunt : -dew;
+      if (c > bestV) {
+        bestV = c;
+        best = order[k];
+      }
+    }
+    want[best || far] = true;
+    return want;
+  }
   return {
     width: W * T,
     height: H * T,
@@ -278,5 +377,6 @@ function game(ctx) {
     start: start,
     step: step,
     draw: draw,
+    bot: bot,
   };
 }

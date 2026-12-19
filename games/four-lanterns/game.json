@@ -3,7 +3,7 @@
   "id": "four-lanterns",
   "name": "Four Lanterns",
   "summary": "Four in a row at a lantern festival, against five keepers who each think further ahead.",
-  "description": "Hang glowing lanterns on a rack at a night festival, seven columns wide and six high. A lantern drops to the lowest free hook of its column, and the first side with four in a row wins the round: across, up and down, or on a slant.\n\nFive keepers wait in turn. Dozy looks one turn ahead and nods off; Flint looks up to twelve and knows who will get the last hooks. The first two rounds mark where four can be made or must be stopped. You have three tries; a quick win earns up to three stars, and the round you reached and your stars are kept for the next game.",
+  "description": "Hang glowing lanterns on a rack at a night festival, seven columns wide and six high. A lantern drops to the lowest free hook of its column, and the first side with four in a row wins the round: across, up and down, or on a slant.\n\nFive keepers wait in turn. Dozy looks one turn ahead and nods off; Flint looks up to twelve and knows who will get the last hooks. The first two rounds mark where four can be made or must be stopped. You have three tries; a quick win earns up to three stars, and the round you reached and your stars are kept for the next game.\n\nThe festival is painted: a night sky with far lamps out of focus (dusk in light mode), a lacquered rack, and lanterns and string lights that throw real light. Watch a demo to see a bot beat all five keepers with the same three keys you have.",
   "category": "card-and-board",
   "tags": [
     "board-game",
@@ -17,7 +17,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "instructions": {
     "goal": "Get four of your lanterns in a row before the keeper does. Beat all five keepers to win the festival.",

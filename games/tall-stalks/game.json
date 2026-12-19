@@ -3,11 +3,11 @@
   "id": "tall-stalks",
   "name": "Tall Stalks",
   "summary": "Flip cards to grow three climbing stalks, and harvest them before a low card snaps one.",
-  "description": "A push-your-luck card game for one, played with a full deck. Flip the next card and put it on one of three stalks: it must be higher than the card under it, and an empty place takes anything. The taller a stalk, the more it is worth, and two cards of one suit in a row add a bonus.\n\nBefore each flip you may harvest a stalk. Three cards or more score, times your streak, and raise the streak by one, up to five. A stalk of six is harvested at once with a bonus. A short stalk can be cleared away, but that ends the streak.\n\nA card that fits on no stalk snaps one: its cards are lost and the streak goes back to one. The board shows the chance of that before every flip. Reach the plot's target by the end of the deck to win it and open the next of five plots. Stars, plots and your best streak are kept.",
+  "description": "A push-your-luck card game for one, played with a full deck. Flip the next card and put it on one of three stalks: it must be higher than the card under it, and an empty place takes anything. The taller a stalk, the more it is worth, and two cards of one suit in a row add a bonus.\n\nBefore each flip you may harvest a stalk. Three cards or more score, times your streak, and raise the streak by one, up to five. A stalk of six is harvested at once with a bonus. A short stalk can be cleared away, but that ends the streak.\n\nA card that fits on no stalk snaps one: its cards are lost and the streak goes back to one. The board shows the chance of that before every flip. Reach the plot's target by the end of the deck to win it and open the next of five plots. Stars, plots and your best streak are kept.\n\nThe garden is painted: a window box under the moon at dusk or the sun by day, with a potting shelf for the deck, and harvests, streaks and snaps light it up. Watch a demo to see a careful gardener play the first plot and win it.",
   "category": "card-and-board",
   "tags": ["cards", "solitaire", "push-your-luck", "streaks", "keyboard", "touch"],
   "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "instructions": {
     "goal": "Grow stalks of rising cards and harvest them, times your streak, to reach the plot's target before the 52 cards run out.",

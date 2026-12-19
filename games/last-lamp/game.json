@@ -3,7 +3,7 @@
   "id": "last-lamp",
   "name": "The Last Lamp",
   "summary": "An illustrated interactive story: a dark lighthouse, a storm, and a ship steering for the reef.",
-  "description": "You are put ashore on a rock at dusk. The lighthouse above you is dark, its old keeper wants it left that way, and a ship is steering for the reef.\n\nRead, and choose what to do. Each place is painted above the words: the shed, the iron door, the flooded cellar, the keeper's hall, the lamp room. The lamp needs oil and a wick, the keeper needs a reason, and most choices let the ship come a little closer: you can watch her lantern drift towards the rocks.\n\nThere are several ways to light the lamp and three endings. The game remembers which ones you have found.",
+  "description": "You are put ashore on a rock at dusk. The lighthouse above you is dark, its old keeper wants it left that way, and a ship is steering for the reef.\n\nRead, and choose what to do. Each place is a painted picture above the words, alive with rain, lightning and lamplight: the shed, the iron door, the flooded cellar, the keeper's hall, the lamp room. The lamp needs oil and a wick, the keeper needs a reason, and most choices let the ship come a little closer: you can watch her lantern drift towards the rocks.\n\nThere are several ways to light the lamp and three endings. The game remembers which ones you have found, and Watch a demo shows one reader reach the best of them.",
   "category": "adventure",
   "tags": [
     "story",
@@ -17,7 +17,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "instructions": {
     "goal": "Light the lamp before the ship reaches the reef. Kind choices and quick ones both score, and there are three endings to find.",
@@ -44,7 +44,7 @@
       "The strip under the picture shows how near the ship is to the reef, as a place and in words.",
       "The keeper knows more than she says at first. So does her logbook.",
       "The boat shed holds more than oil, for those who look twice.",
-      "The last card shows which of the three endings you have found."
+      "On a short page, a line under the words shows where you have been and what you carry."
     ]
   },
   "theme": "nightfall",

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d0b2e"/>
+      <stop offset="0.6" stop-color="#3a2258"/>
+      <stop offset="1" stop-color="#8a4266"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.72" stop-color="#ff9a6a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff9a6a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="warm" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd27a" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ffb040" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cool" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7ff4ff" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#7ff4ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shade" cx="0.68" cy="0.2" r="0.95">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#0a0828" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#0a0828" stop-opacity="0.82"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c2cbe6"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd070" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffb050" stop-opacity="0.9"/>
+    </linearGradient>
+    <clipPath id="moon"><circle cx="320" cy="430" r="300"/></clipPath>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <g fill="#ffffff">
+    <circle cx="42" cy="40" r="1.6"/><circle cx="118" cy="92" r="1.1"/><circle cx="190" cy="30" r="1.4"/><circle cx="262" cy="70" r="1"/>
+    <circle cx="330" cy="26" r="1.7"/><circle cx="408" cy="58" r="1.1"/><circle cx="470" cy="22" r="1.3"/><circle cx="588" cy="86" r="1.5"/>
+    <circle cx="610" cy="34" r="1"/><circle cx="76" cy="150" r="1.2"/><circle cx="560" cy="150" r="1.1"/><circle cx="24" cy="110" r="0.9"/>
+  </g>
+  <circle cx="320" cy="430" r="372" fill="url(#halo)"/>
+  <!-- the moon: flat faces in moss, sand, rock and pale caps, with a lake -->
+  <g clip-path="url(#moon)">
+    <rect x="0" y="120" width="640" height="240" fill="#49a676"/>
+    <polygon points="20,360 70,210 150,250 120,360" fill="#3f9a6c"/>
+    <polygon points="70,210 160,160 150,250" fill="#56b680"/>
+    <polygon points="160,160 250,140 230,225 150,250" fill="#4cac78"/>
+    <polygon points="250,140 340,131 320,215 230,225" fill="#5cbc86"/>
+    <polygon points="340,131 430,142 420,228 320,215" fill="#52b27e"/>
+    <polygon points="430,142 520,172 500,255 420,228" fill="#8474a8"/>
+    <polygon points="520,172 590,222 620,360 500,255" fill="#7868a0"/>
+    <polygon points="455,150 500,166 482,205 440,196" fill="#eceaff"/>
+    <polygon points="150,250 230,225 250,310 170,340" fill="#429e70"/>
+    <polygon points="230,225 320,215 330,300 250,310" fill="#d9c48c"/>
+    <polygon points="320,215 420,228 410,312 330,300" fill="#d2bc82"/>
+    <polygon points="420,228 500,255 520,340 410,312" fill="#4aa874"/>
+    <polygon points="250,310 330,300 410,312 430,360 230,360" fill="#2a74c0"/>
+    <polygon points="268,318 330,309 392,320 380,336 290,336" fill="#3f8cd6"/>
+    <polygon points="170,340 250,310 230,360 150,360" fill="#3a9468"/>
+    <circle cx="320" cy="430" r="300" fill="url(#shade)"/>
+  </g>
+  <!-- trees and crystals -->
+  <g>
+    <rect x="96" y="196" width="6" height="22" fill="#6a4c3e"/><polygon points="99,150 118,200 80,200" fill="#2f8f86"/><polygon points="99,150 118,200 99,200" fill="#277a72"/>
+    <rect x="537" y="196" width="6" height="20" fill="#6a4c3e"/><polygon points="540,170 557,186 550,206 530,206 523,186" fill="#57b86a"/><polygon points="540,170 557,186 550,206 540,196" fill="#479c58"/>
+    <circle cx="470" cy="160" r="26" fill="url(#cool)"/>
+    <polygon points="462,168 468,132 476,168" fill="#7ff4ff"/><polygon points="472,170 484,142 486,172" fill="#52d4e8"/><polygon points="452,170 456,148 464,170" fill="#a8f8ff"/>
+    <circle cx="190" cy="186" r="20" fill="url(#cool)"/>
+    <polygon points="184,192 190,164 196,192" fill="#ff9af0"/><polygon points="194,194 204,174 205,195" fill="#e070d0"/>
+  </g>
+  <!-- beacons: one lit, one far, one waiting -->
+  <circle cx="232" cy="150" r="54" fill="url(#warm)"/>
+  <g>
+    <rect x="228" y="158" width="8" height="12" fill="#e8523c"/><rect x="228" y="170" width="8" height="12" fill="#f6f1e4"/><rect x="228" y="182" width="8" height="12" fill="#e8523c"/><rect x="228" y="194" width="8" height="12" fill="#f6f1e4"/><rect x="228" y="206" width="8" height="12" fill="#e8523c"/>
+    <circle cx="232" cy="150" r="12" fill="#fff0c0"/>
+  </g>
+  <circle cx="392" cy="120" r="30" fill="url(#warm)"/>
+  <rect x="389.500" y="124" width="5" height="26" fill="#f6f1e4"/><rect x="389.500" y="124" width="5" height="7" fill="#e8523c"/><rect x="389.500" y="138" width="5" height="7" fill="#e8523c"/>
+  <circle cx="392" cy="120" r="7" fill="#fff0c0"/>
+  <g>
+    <rect x="566" y="226" width="7" height="50" fill="#f6f1e4"/><rect x="566" y="226" width="7" height="12" fill="#e8523c"/><rect x="566" y="250" width="7" height="12" fill="#e8523c"/>
+    <circle cx="569.500" cy="218" r="10" fill="#4a5270"/><circle cx="566.500" cy="215" r="3" fill="#7882a4"/>
+  </g>
+  <!-- a meteor and the ring where it will land -->
+  <polygon points="640,0 640,26 524,102 512,90" fill="url(#trail)"/>
+  <circle cx="512" cy="98" r="30" fill="url(#warm)"/>
+  <polygon points="498,92 510,82 526,88 528,104 514,112 500,106" fill="#ff8a40"/><polygon points="510,82 526,88 514,98" fill="#ffc070"/>
+  <ellipse cx="436" cy="262" rx="46" ry="15" fill="#ff4a3a" opacity="0.45"/><ellipse cx="436" cy="262" rx="46" ry="15" fill="none" stroke="#ff6a5a" stroke-width="3"/>
+  <!-- Lumi -->
+  <ellipse cx="322" cy="268" rx="34" ry="9" fill="#0a0828" opacity="0.45"/>
+  <circle cx="320" cy="150" r="46" fill="url(#warm)" opacity="0.7"/>
+  <rect x="318.500" y="156" width="3" height="34" fill="#aab4cc"/>
+  <circle cx="320" cy="152" r="8" fill="#fff2b0"/>
+  <circle cx="320" cy="224" r="40" fill="url(#body)"/>
+  <path d="M283 208 A40 40 0 0 1 357 208 Z" fill="#ff8a4a"/>
+  <path d="M286 244 A40 40 0 0 0 354 244 L350 250 A40 40 0 0 1 290 250 Z" fill="#35c0b0"/>
+  <rect x="293" y="212" width="54" height="30" rx="14" fill="#1b2140"/>
+  <ellipse cx="308" cy="227" rx="6" ry="8" fill="#7ff4ff"/><ellipse cx="332" cy="227" rx="6" ry="8" fill="#7ff4ff"/>
+  <circle cx="306" cy="224" r="2" fill="#ffffff"/><circle cx="330" cy="224" r="2" fill="#ffffff"/>
+</svg>

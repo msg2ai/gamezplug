@@ -190,6 +190,109 @@ function game(ctx) {
     return out;
   }
 
+  // The demo player. It works out where every falling thing will be on each of the next steps, then tries every
+  // walk the tray could take through them: under each snack at some moment while it passes the tray, and clear of
+  // each chilli for as long as it passes. It takes the first move of the best walk and thinks again on the next step.
+  var BOT_AHEAD = 60; // how many steps ahead it looks: a second
+  var BOT_GIFT = 60; // what a power-up is worth, where a snack saved is 100
+  var BOT_KETTLE = -20; // a kettle when no life is missing: left alone, as every catch speeds the kitchen up
+  var BOT_HOME = 0.03; // how much it likes to end a walk near the middle, for each unit
+  function bot(s) {
+    var tw = s.big > 0 ? 84 : 54;
+    var xs = [s.x];
+    var here = 0;
+    var x, k, i, j, e;
+    for (x = s.x - 5; x > tw / 2; x -= 5) xs.unshift(x), here++;
+    if (xs[0] > tw / 2) xs.unshift(tw / 2), here++;
+    for (x = s.x + 5; x < W - tw / 2; x += 5) xs.push(x);
+    if (xs[xs.length - 1] < W - tw / 2) xs.push(W - tw / 2);
+    var n = xs.length;
+    // What each step ahead holds: [from x, to x, worth, which drop] for a tray between the two on that step.
+    var ahead = [];
+    var last = 0;
+    s.drops.slice().sort(function (a, b) { return b.y - a.y; }).slice(0, 30).forEach(function (d, bit) {
+      var y = d.y;
+      var chili = d.t === "chili";
+      var need = d.t === "cup" || d.t === "bis" || d.t === "samosa";
+      var worth = chili ? -100 : need ? 100 : d.t === "kettle" ? (s.lives < MAX_LIVES ? 100 : BOT_KETTLE) : BOT_GIFT;
+      for (k = 1; k <= BOT_AHEAD; k++) {
+        y += d.v * (s.slow - k > 0 ? 0.5 : 1);
+        if (y > 313) break;
+        if (y < 283 || (chili && s.shield - k > 0)) continue;
+        // How far to the side of the tray it still touches: it is a disc 7 wide over a tray from 292 to 304.
+        var off = y < 292 ? 292 - y : y > 304 ? y - 304 : 0;
+        var reach = (s.big - k >= 0 ? 84 : 54) / 2 + (chili ? 11 : off < 7 ? Math.sqrt(49 - off * off) - 0.5 : -99);
+        // The magnet pulls snacks a twelfth of the way to the tray on every step, which is as good as a longer reach.
+        if (!chili && s.magnet > 0) reach /= Math.pow(0.92, Math.min(k, s.magnet) * 0.7);
+        // Under the shield a dropped snack costs nothing.
+        if (need && s.shield - k - (330 - y) / d.v > 0) worth = 10;
+        (ahead[k] = ahead[k] || []).push([d.x - reach, d.x + reach, worth, 1 << bit]);
+        if (k > last) last = k;
+      }
+    });
+    last = Math.min(BOT_AHEAD, last + 25); // and time to walk back to the middle afterwards
+    // best[i]: the most a walk can have gathered by now if it ends at xs[i]; got[i]: the drops it has met on the
+    // way; first[i]: its first move. Only places within k moves of the tray can be reached by step k.
+    var best = [];
+    var got = [];
+    var first = [];
+    var b2 = [];
+    var g2 = [];
+    var f2 = [];
+    for (i = 0; i < n; i++) best.push(i === here ? 0 : -1e9), got.push(0), first.push(0), b2.push(0), g2.push(0), f2.push(0);
+    for (k = 1; k <= last; k++) {
+      var move = 0.02 + k * 0.0002; // moving costs a little, and more the later it is left
+      var list = ahead[k];
+      var lo = Math.max(0, here - k);
+      var hi = Math.min(n - 1, here + k);
+      for (i = lo; i <= hi; i++) {
+        var high = -2e9;
+        var bestGot = 0;
+        var bestFirst = 0;
+        for (j = -1; j <= 1; j++) {
+          var from = i - j;
+          if (from < 0 || from >= n || best[from] < -1e8) continue;
+          var v = best[from] - (j ? move : 0);
+          var m = got[from];
+          if (list)
+            for (e = 0; e < list.length; e++)
+              if (!(m & list[e][3]) && xs[i] >= list[e][0] && xs[i] <= list[e][1]) {
+                v += list[e][2];
+                m |= list[e][3];
+              }
+          if (v > high) {
+            high = v;
+            bestGot = m;
+            bestFirst = k === 1 ? j : first[from];
+          }
+        }
+        b2[i] = high;
+        g2[i] = bestGot;
+        f2[i] = bestFirst;
+      }
+      var swap = best;
+      best = b2;
+      b2 = swap;
+      swap = got;
+      got = g2;
+      g2 = swap;
+      swap = first;
+      first = f2;
+      f2 = swap;
+      for (i = 0; i < n; i++) if (i < lo || i > hi) best[i] = -1e9;
+    }
+    var pick = 0;
+    var most = -2e9;
+    for (i = 0; i < n; i++) {
+      var end = best[i] - Math.abs(xs[i] - W / 2) * BOT_HOME - (first[i] ? 0.001 : 0);
+      if (end > most) {
+        most = end;
+        pick = first[i];
+      }
+    }
+    return pick < 0 ? { left: true } : pick > 0 ? { right: true } : {};
+  }
+
   return {
     width: W,
     height: H,
@@ -198,5 +301,6 @@ function game(ctx) {
     start: start,
     step: step,
     draw: draw,
+    bot: bot,
   };
 }

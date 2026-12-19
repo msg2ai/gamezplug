@@ -3,12 +3,30 @@
 // is everything the card, the MCP server and the website need, as one JSON value. `npm run catalog` writes the public
 // part to catalog.json; the platform's sync reads the whole bundle from a checkout of `main`. Node only.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CATEGORIES, GAME_FILES, LAYOUTS, LAYOUT_FILES, SECRET, checkCommunityTheme, gameImages, gameProblems, layoutPackage, layoutProblems, themeLook, themeProblems } from "./check.js";
 import { svgDataUri } from "./svg.js";
 
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
+
+/**
+ * A game's problems, remembered while its files, the kit, the themes and the layouts stay the same: the checks play
+ * the game and run its bot, which takes seconds, and the dev server builds the bundle on every request.
+ */
+const checked = new Map();
+function problemsOf(id, g, kitJs, themeIds, layoutIds) {
+  const h = createHash("sha256");
+  for (const part of [JSON.stringify(g.meta ?? null), g.code ?? "", g.cover ?? "", g.data ?? "", JSON.stringify(g.extra ?? []), kitJs, themeIds.join(), layoutIds.join()]) h.update(String(part)).update("\0");
+  for (const name of Object.keys(g.images ?? {}).sort()) h.update(name).update("\0").update(g.images[name]).update("\0");
+  const key = id + ":" + h.digest("hex");
+  if (!checked.has(key)) {
+    for (const k of checked.keys()) if (k.startsWith(id + ":")) checked.delete(k);
+    checked.set(key, gameProblems(g, kitJs, themeIds, layoutIds));
+  }
+  return checked.get(key);
+}
 
 const read = (p) => (existsSync(p) ? readFileSync(p, "utf8") : null);
 const parse = (text, what) => {
@@ -203,7 +221,7 @@ export function bundle(root, { today = new Date().toISOString().slice(0, 10) } =
   const ids = existsSync(dir) ? readdirSync(dir).filter((n) => statSync(join(dir, n)).isDirectory()).sort() : [];
   for (const id of ids) {
     const g = readGame(root, id);
-    const bad = gameProblems(g, framework.kitJs, themeIds, layoutIds);
+    const bad = problemsOf(id, g, framework.kitJs, themeIds, layoutIds);
     if (bad.length) {
       problems.push(...bad.map((b) => `games/${id}: ${b}`));
       continue;
