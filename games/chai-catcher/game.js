@@ -245,26 +245,28 @@ function game(ctx) {
 
   function drawBackground3D(s) {
     var cam = d3.camera({ x: 0, y: 4.8, z: -7.5, pitch: -0.35, fov: 60, far: 35, width: W, height: H });
-    var trayX3d = (s.x - W / 2) / 34;
-    var tw3d = s.big > 0 ? 1.45 : 0.95;
-    var bounceY = -1.45 - s.bounce * 0.08;
-    var trayCol = s.streak >= CONFIG.feverStreak ? PALETTE.fever : PALETTE.tray;
-
     var scene = [
       d3.plane(0, -1.8, 2, 16, 18, PALETTE.floor),
       d3.plane(0, -1.78, 0, 8, 0.35, PALETTE.stripe),
-      d3.box(trayX3d, bounceY, 0, tw3d * 2, 0.22, 0.9, trayCol),
-      d3.box(trayX3d, bounceY + 0.14, 0, tw3d * 1.9, 0.08, 0.82, PALETTE.trayRim),
     ];
-    if (s.shield > 0) {
-      scene.push(d3.box(trayX3d, bounceY + 0.04, 0, tw3d * 2 + 0.28, 0.38, 1.12, "#4dabf7"));
-    }
 
     var out = [kit.shape.rect(0, 0, W, H, PALETTE.sky)];
     for (var m = 0; m < s.motes.length; m++) {
       out.push(kit.shape.circle(s.motes[m].x, s.motes[m].y, s.motes[m].r, PALETTE.mote));
     }
-    return out.concat(d3.render(cam, scene, { fog: PALETTE.fog, fogStart: 15, fogEnd: 32 }));
+    out = out.concat(d3.render(cam, scene, { fog: PALETTE.fog, fogStart: 15, fogEnd: 32 }));
+
+    // Tray drawn at exact hitbox y (CONFIG.trayY) so every catch lines up 100%
+    var tw = s.big > 0 ? CONFIG.bigWidth : CONFIG.baseWidth;
+    var ty = CONFIG.trayY + s.bounce * 3;
+    var trayCol = s.streak >= CONFIG.feverStreak ? PALETTE.fever : PALETTE.tray;
+    if (s.shield > 0) {
+      out.push(kit.shape.rect(s.x - tw / 2 - 4, ty - 4, tw + 8, 22, "#4dabf7", 7));
+    }
+    out.push(kit.shape.rect(s.x - tw / 2, ty + 3, tw, 12, "#2b1608", 5));
+    out.push(kit.shape.rect(s.x - tw / 2, ty, tw, 12, trayCol, 5));
+    out.push(kit.shape.rect(s.x - tw / 2 + 4, ty + 2, tw - 8, 3, PALETTE.trayRim, 2));
+    return out;
   }
 
   function drawItems(s, out) {
