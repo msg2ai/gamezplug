@@ -122,8 +122,18 @@ function game(ctx) {
       else if (r > chiliCut) t = "chili";
     }
 
+    var x = kit.int(rand, 16, W - 16);
+    // Keep consecutive items within reachable horizontal distance so opposite-side items don't force a miss
+    for (var i = s.drops.length - 1; i >= 0; i--) {
+      if (s.drops[i].y < 70 && s.drops[i].t !== "chili") {
+        x = kit.clamp(x, s.drops[i].x - 85, s.drops[i].x + 85);
+        x = kit.clamp(x, 16, W - 16);
+        break;
+      }
+    }
+
     s.drops.push({
-      x: kit.int(rand, 16, W - 16),
+      x: x,
       y: -12,
       t: t,
       v: (s.rush > 0 ? 1.25 : 1.0) + s.level * 0.16 + rand() * 0.35,
