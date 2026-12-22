@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#060d20"/>
+      <stop offset="60%" stop-color="#1a3b68"/>
+      <stop offset="100%" stop-color="#245085"/>
+    </linearGradient>
+    <radialGradient id="aurora" cx="50%" cy="30%" r="55%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.4"/>
+      <stop offset="55%" stop-color="#38bdf8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#060d20" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <rect width="640" height="240" fill="url(#aurora)"/>
+  <circle cx="545" cy="70" r="28" fill="#fef9c3"/>
+  <circle cx="556" cy="63" r="24" fill="#122a4d"/>
+  <polygon points="0,280 95,185 190,280" fill="#162d50"/>
+  <polygon points="150,280 270,155 390,280" fill="#0f213d"/>
+  <polygon points="350,280 490,175 640,280" fill="#162d50"/>
+  <rect y="276" width="640" height="84" fill="#64748b"/>
+  <rect y="276" width="640" height="36" fill="#93c5fd"/>
+  <rect y="276" width="640" height="14" fill="#f1f5f9"/>
+  <circle cx="90" cy="60" r="3" fill="#ffffff"/>
+  <circle cx="210" cy="40" r="2.5" fill="#ffffff"/>
+  <circle cx="340" cy="75" r="3" fill="#ffffff"/>
+  <circle cx="430" cy="45" r="2" fill="#ffffff"/>
+  <circle cx="145" cy="145" r="2" fill="#e2e8f0"/>
+  <circle cx="495" cy="135" r="2.5" fill="#e2e8f0"/>
+  <!-- Wormhole -->
+  <circle cx="520" cy="210" r="42" fill="#c084fc" fill-opacity="0.32"/>
+  <circle cx="520" cy="210" r="28" fill="#6d28d9"/>
+  <circle cx="520" cy="210" r="18" fill="#38bdf8"/>
+  <circle cx="520" cy="210" r="8" fill="#f8fafc"/>
+  <!-- Pine tree -->
+  <rect x="380" y="254" width="14" height="24" fill="#78350f"/>
+  <polygon points="354,258 387,202 420,258" fill="#065f46"/>
+  <polygon points="362,226 387,178 412,226" fill="#047857"/>
+  <circle cx="387" cy="176" r="5" fill="#ffd166"/>
+  <!-- Gifts -->
+  <rect x="278" y="196" width="32" height="32" rx="4" fill="#ef233c"/>
+  <rect x="291" y="196" width="6" height="32" fill="#ffd166"/>
+  <rect x="278" y="209" width="32" height="6" fill="#ffd166"/>
+  <rect x="326" y="170" width="28" height="28" rx="4" fill="#10b981"/>
+  <rect x="337" y="170" width="6" height="28" fill="#f8fafc"/>
+  <rect x="326" y="181" width="28" height="6" fill="#f8fafc"/>
+  <!-- Coins -->
+  <circle cx="246" cy="222" r="11" fill="#fbbf24"/>
+  <circle cx="246" cy="222" r="6" fill="#fef08a"/>
+  <!-- Santa -->
+  <rect x="138" y="258" width="18" height="18" rx="4" fill="#1e293b"/>
+  <rect x="166" y="258" width="18" height="18" rx="4" fill="#1e293b"/>
+  <rect x="134" y="212" width="48" height="50" rx="10" fill="#ef233c"/>
+  <rect x="134" y="242" width="48" height="8" fill="#1e293b"/>
+  <rect x="152" y="242" width="12" height="8" fill="#ffd166"/>
+  <rect x="134" y="208" width="48" height="8" rx="3" fill="#ffffff"/>
+  <circle cx="160" cy="194" r="17" fill="#fde68a"/>
+  <circle cx="166" cy="200" r="12" fill="#ffffff"/>
+  <circle cx="166" cy="190" r="3" fill="#0f172a"/>
+  <polygon points="142,184 176,184 150,158" fill="#ef233c"/>
+  <rect x="142" y="180" width="34" height="8" rx="3" fill="#ffffff"/>
+  <circle cx="146" cy="158" r="7" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,55 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "santa-runner",
+  "name": "Santa Runner",
+  "summary": "Dash, double-jump, and slide as Santa through five festive zones and wormhole realms.",
+  "description": "Help Santa dash across snowy landscapes and fiery Earth's Core realms in this endless side-scrolling arcade runner.\n\nDouble-jump over snowmen, frosted rocks, pine trees, and ice barriers, slide beneath hanging icicles, collect gifts and star coins, ring Golden Time Bells for extra seconds, and grab Magnet, Shield, Speed Dash, and 2x Multiplier power-ups.",
+  "category": "arcade",
+  "tags": [
+    "runner",
+    "christmas",
+    "arcade",
+    "keyboard",
+    "touch"
+  ],
+  "author": {
+    "name": "Akhilesh",
+    "github": "akhileshp-builds"
+  },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Survive until midnight or outrun your best score by collecting gifts, coins, and time bells while dodging winter obstacles.",
+    "controls": [
+      {
+        "keys": "Left and right / A and D",
+        "does": "Move Santa horizontally"
+      },
+      {
+        "keys": "Up / W / Space / Jump / Swipe Up",
+        "does": "Jump and double-jump"
+      },
+      {
+        "keys": "Down / S / Swipe Down",
+        "does": "Slide under icicles or fast-fall in mid-air"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "Collect 10 gifts in a streak to gain +3 seconds of bonus time.",
+      "Ring Golden Time Bells for +5 seconds, especially when the clock is low.",
+      "Enter swirling wormholes to toggle between Winter Night and Earth's Core for +50 points.",
+      "Speed Dash smashes right through obstacles for +25 bonus points."
+    ]
+  },
+  "theme": "nightfall",
+  "layout": "stacked",
+  "minutes": 2,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "Santa running across a snowy night landscape under an aurora sky with falling snow, gifts, a pine tree, and a glowing wormhole"
+  }
+}
