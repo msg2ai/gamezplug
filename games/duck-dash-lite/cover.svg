@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+<defs><linearGradient id="night" x2="0" y2="1"><stop stop-color="#071132"/><stop offset="1" stop-color="#38348f"/></linearGradient></defs>
+<rect width="800" height="450" fill="url(#night)"/>
+<path d="M0 0Q400 148 800 0" stroke="#ff86cc" stroke-width="12" stroke-dasharray="1 34" stroke-linecap="round" fill="none"/>
+<path d="M0 363H800M0 389H800" stroke="#3defff" stroke-width="4"/>
+<g transform="rotate(-5 240 230)" font-family="sans-serif" font-weight="900" font-style="italic" font-size="130" stroke="#071132" stroke-width="13" paint-order="stroke">
+<text x="39" y="207" fill="#ffdf43">DUCK</text><text x="39" y="323" fill="#ff58ad">DASH</text></g>
+<g stroke="#091130" stroke-width="9" stroke-linejoin="round">
+<path d="M546 230C513 108 711 87 703 231C787 373 496 412 460 218Q505 245 546 230Z" fill="#ffce26"/>
+<path d="M511 273Q530 346 610 300Q590 258 511 273Z" fill="#ffed68"/>
+<path d="M570 180H713Q703 249 650 201Q588 247 570 180Z" fill="#14284f"/>
+<path d="M602 147L567 85L619 105L641 53L668 105L721 78L687 148Z" fill="#ffd652"/>
+<path d="M625 115L643 93L660 115L643 133Z" fill="#ff419e"/>
+<path d="M658 231Q683 224 740 231Q692 274 658 231Z" fill="#ff8527"/></g>
+<rect x="297" y="345" width="206" height="64" rx="20" fill="#53eeff"/><text x="400" y="391" text-anchor="middle" font-family="sans-serif" font-size="40" font-weight="900" fill="#081332" letter-spacing="6">LITE</text></svg>

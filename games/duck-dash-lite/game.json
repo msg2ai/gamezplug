@@ -1,0 +1,51 @@
+{
+  "id": "duck-dash-lite",
+  "name": "Duck Dash Lite",
+  "author": {
+    "name": "Queen Bee Web Studio"
+  },
+  "summary": "Pop neon ducks at a night carnival and catch the Golden Queen in a 30-second dash.",
+  "description": "Aim fast. Quack faster. Tap the yellow, pink and robot ducks for 10, 20 and 30 points. Dodge the red warning ducks and watch for a single crowned visitor worth 100 points. Chase a gold medal at 750 points.",
+  "category": "arcade",
+  "tags": [
+    "ducks",
+    "carnival",
+    "touch",
+    "keyboard"
+  ],
+  "license": "MIT",
+  "version": "1.0.1",
+  "theme": "arcade",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 1,
+  "instructions": {
+    "goal": "Score as many points as possible in 30 seconds.",
+    "controls": [
+      {
+        "keys": "Tap or click",
+        "does": "Pop a duck"
+      },
+      {
+        "keys": "Arrows and Space",
+        "does": "Aim and pop"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "Every five straight hits earns 50 extra points.",
+      "A miss resets your streak. Red also costs 25 points.",
+      "Regular points double for the last five seconds."
+    ]
+  },
+  "art": {
+    "cover": "cover.svg",
+    "alt": "A crowned duck under carnival lights beside the Duck Dash Lite title."
+  },
+  "prompts": [
+    "Play Duck Dash Lite"
+  ]
+}
