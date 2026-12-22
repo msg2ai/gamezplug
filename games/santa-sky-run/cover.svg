@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#030514"/>
+      <stop offset="100%" stop-color="#0a0d2e"/>
+    </linearGradient>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="35%" stop-color="#fbbf24"/>
+      <stop offset="68%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#dc2626" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <circle cx="90" cy="48" r="2" fill="#f8fafc"/>
+  <circle cx="170" cy="84" r="1.5" fill="#7dd3fc"/>
+  <circle cx="490" cy="52" r="2" fill="#fde047"/>
+  <circle cx="560" cy="96" r="1.5" fill="#f8fafc"/>
+  <circle cx="430" cy="34" r="1.5" fill="#7dd3fc"/>
+  <!-- Horizon Earth Core Orb -->
+  <circle cx="320" cy="146" r="96" fill="url(#core)"/>
+  <circle cx="320" cy="146" r="36" fill="#fef9c3"/>
+  <!-- Saturn -->
+  <ellipse cx="520" cy="78" rx="44" ry="8" fill="#fde68a" opacity="0.8"/>
+  <circle cx="520" cy="78" r="20" fill="#d97706"/>
+  <!-- Starlight bridge -->
+  <polygon points="240,164 400,164 590,360 50,360" fill="#101c42"/>
+  <line x1="240" y1="164" x2="50" y2="360" stroke="#38bdf8" stroke-width="5"/>
+  <line x1="400" y1="164" x2="590" y2="360" stroke="#38bdf8" stroke-width="5"/>
+  <line x1="320" y1="184" x2="320" y2="212" stroke="#fde047" stroke-width="4"/>
+  <line x1="320" y1="238" x2="320" y2="280" stroke="#fde047" stroke-width="5"/>
+  <!-- Ice Crystal -->
+  <polygon points="186,258 206,188 226,258" fill="#0ea5e9"/>
+  <polygon points="172,258 192,216 202,258" fill="#7dd3fc"/>
+  <!-- Gold Gift -->
+  <rect x="410" y="214" width="38" height="38" rx="5" fill="#ffd700"/>
+  <rect x="425" y="214" width="8" height="38" fill="#ffffff"/>
+  <rect x="410" y="229" width="38" height="8" fill="#ffffff"/>
+  <!-- Wormhole -->
+  <circle cx="468" cy="176" r="28" fill="#38bdf8"/>
+  <circle cx="468" cy="176" r="21" fill="#e879f9"/>
+  <circle cx="468" cy="176" r="12" fill="#2e1065"/>
+  <!-- Sleigh & Santa -->
+  <rect x="276" y="308" width="88" height="10" rx="5" fill="#facc15"/>
+  <rect x="282" y="276" width="76" height="34" rx="10" fill="#dc143c"/>
+  <rect x="304" y="248" width="32" height="30" rx="6" fill="#dc143c"/>
+  <circle cx="320" cy="236" r="14" fill="#fde68a"/>
+  <circle cx="320" cy="244" r="11" fill="#ffffff"/>
+  <polygon points="306,228 334,228 314,202" fill="#dc143c"/>
+  <circle cx="314" cy="202" r="5" fill="#ffffff"/>
+</svg>

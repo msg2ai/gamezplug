@@ -1,0 +1,50 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "santa-sky-run",
+  "name": "Santa Sky Run",
+  "summary": "Steer Santa's sleigh through space and snowy realms, grabbing gifts and dodging glowing ice crystals.",
+  "description": "Pilot Santa's sleigh pulled by two galloping reindeer down a glowing starlight bridge across space and snowy forests.\n\nCollect standard gifts (+10) and metallic gold gifts (+30), dodge glowing ice crystal clusters with 5 lives, and fly through swirling wormholes to warp between the Space Solar System and Snowy Forest realms.",
+  "category": "arcade",
+  "tags": [
+    "runner",
+    "christmas",
+    "sleigh",
+    "keyboard",
+    "touch"
+  ],
+  "author": {
+    "name": "Akhilesh",
+    "github": "akhileshp-builds"
+  },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Fly as far as possible and rack up the highest score by collecting gifts while dodging ice crystal clusters.",
+    "controls": [
+      {
+        "keys": "Left and right / A and D",
+        "does": "Steer Santa's sleigh"
+      },
+      {
+        "keys": "Mouse / Touch drag",
+        "does": "Steer smoothly across the bridge"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "Gold gifts are worth 30 points (3x standard gifts).",
+      "Wormholes appear at 120m and every +160m, warping between Space and Snowy Forest realms.",
+      "Speed ramps up with distance, so keep your eyes ahead for double crystal waves after 320m."
+    ]
+  },
+  "theme": "nightfall",
+  "layout": "stacked",
+  "minutes": 2,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "Santa's sleigh pulled by two reindeer flying down a glowing cyan starlight bridge toward a fiery horizon orb in space"
+  }
+}
