@@ -8,7 +8,7 @@
 //
 // Exit code 1 when anything fails. Each problem is one line in plain words.
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { readFramework, readGame, readLayouts, readPlugins, readThemesWithProblems } from "../framework/catalog.js";
 import { LIMITS, botProblems, gameImages, gameProblems, layoutRenderProblems, playProblems } from "../framework/check.js";
 
@@ -61,7 +61,7 @@ for (const c of community) {
 }
 for (const d of dirs) {
   const abs = resolve(root, d);
-  if (!existsSync(abs) || !abs.startsWith(join(root, "games") + "/") || abs.split("/").length !== join(root, "games").split("/").length + 1) {
+  if (!existsSync(abs) || dirname(abs) !== join(root, "games")) {
     console.log(`✗ ${d}: a game is a folder directly in games/.`);
     failed++;
     continue;
