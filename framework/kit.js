@@ -128,24 +128,28 @@
   // browser and the checker. Axes: x to the right, y up, z away from the camera when its yaw is 0.
 
   var D3_MAX_FACES = 3000;
+  // Kept by name because the checker plays games in node:vm, where every look at a global such as Math is slow.
+  var mSqrt = Math.sqrt, mMin = Math.min, mMax = Math.max, mAbs = Math.abs, mRound = Math.round, mCos = Math.cos, mSin = Math.sin;
+  var toInt = parseInt;
+  var HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
   var LIGHT = norm([-0.45, 0.8, -0.4]);
 
   function norm(v) {
-    var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
+    var l = mSqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
     return [v[0] / l, v[1] / l, v[2] / l];
   }
   function cross(a, b) {
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   }
   function rgb(c) {
-    c = String(c || "");
-    if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) return null;
+    if (typeof c !== "string") c = String(c || "");
+    if (!HEX_COLOUR.test(c)) return null;
     if (c.length === 4) c = "#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
-    return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+    return [toInt(c.slice(1, 3), 16), toInt(c.slice(3, 5), 16), toInt(c.slice(5, 7), 16)];
   }
   function hex(r, g, b) {
     var p = function (v) {
-      v = Math.round(clamp(v, 0, 255)).toString(16);
+      v = mRound(clamp(v, 0, 255)).toString(16);
       return v.length < 2 ? "0" + v : v;
     };
     return "#" + p(r) + p(g) + p(b);
@@ -155,7 +159,7 @@
     var v = rgb(c);
     if (!v) return c;
     var to = t > 0 ? 255 : 0;
-    t = Math.abs(clamp(t, -1, 1));
+    t = mAbs(clamp(t, -1, 1));
     return hex(lerp(v[0], to, t), lerp(v[1], to, t), lerp(v[2], to, t));
   }
   /** A colour between two hex colours, t from 0 to 1. */
@@ -171,12 +175,17 @@
   function place(points, o) {
     o = o || {};
     var s = o.scale === undefined ? 1 : Number(o.scale);
-    var cr = Math.cos(o.roll || 0), sr = Math.sin(o.roll || 0);
-    var cp = Math.cos(o.pitch || 0), sp = Math.sin(o.pitch || 0);
-    var cy = Math.cos(o.yaw || 0), sy = Math.sin(o.yaw || 0);
+    var still = !o.roll && !o.pitch && !o.yaw;
+    var cr = mCos(o.roll || 0), sr = mSin(o.roll || 0);
+    var cp = mCos(o.pitch || 0), sp = mSin(o.pitch || 0);
+    var cy = mCos(o.yaw || 0), sy = mSin(o.yaw || 0);
     var out = [];
     for (var i = 0; i < points.length; i++) {
       var x = points[i][0] * s, y = points[i][1] * s, z = points[i][2] * s, t;
+      if (still) {
+        out.push([x + (o.x || 0), y + (o.y || 0), z + (o.z || 0)]);
+        continue;
+      }
       t = x * cr - y * sr; y = x * sr + y * cr; x = t;
       t = y * cp - z * sp; z = y * sp + z * cp; y = t;
       t = x * cy + z * sy; z = -x * sy + z * cy; x = t;
@@ -188,11 +197,35 @@
    * A mesh: points [[x, y, z], ...] around its own centre, faces [[i, j, k, ...], ...] (indexes into points), a colour
    * or one colour per face (o.colours). Options: x, y, z (where it is), yaw, pitch, roll, scale; twoSided: true to show
    * both sides of every face (flat things); convex: true when the mesh is a convex solid (its faces then face out on
-   * their own, whatever order their points are in).
+   * their own, whatever order their points are in); layer: a number, 0 unless given: a lower layer is painted first,
+   * however near it is (a floor under everything).
    */
   function mesh(points, faces, colour, o) {
     o = o || {};
-    return { p: place(points, o), f: faces, c: colour, fc: o.colours || null, two: Boolean(o.twoSided), convex: Boolean(o.convex), at: [o.x || 0, o.y || 0, o.z || 0] };
+    var at = [o.x || 0, o.y || 0, o.z || 0];
+    var p = place(points, o);
+    // The ball around the mesh: render drops the whole mesh when that is out of view.
+    var r = 0;
+    for (var i = 0; i < p.length; i++) {
+      var x = p[i][0] - at[0], y = p[i][1] - at[1], z = p[i][2] - at[2];
+      r = mMax(r, x * x + y * y + z * z);
+    }
+    return { p: p, f: faces, c: colour, fc: o.colours || null, two: Boolean(o.twoSided), convex: Boolean(o.convex), at: at, r: mSqrt(r), layer: Number(o.layer) || 0 };
+  }
+  /**
+   * A flat thing at a point in the world that always faces the camera, scaled by its distance and sorted in among the
+   * faces. what is one of { circle: radius, colour }, { text, size, colour, align } and { image: name, w, h, opacity,
+   * sx, sy, sw, sh } (one of the game's pictures). Sizes are in the world's units, or board units at any distance with
+   * o.px: true. Options: px, layer.
+   */
+  function sprite3(x, y, z, what, o) {
+    o = o || {};
+    return { sprite: what || {}, at: [Number(x) || 0, Number(y) || 0, Number(z) || 0], px: Boolean(o.px), layer: Number(o.layer) || 0 };
+  }
+  /** A line between two points of the world; its width is in the world's units, or board units with o.px: true. */
+  function line3(x1, y1, z1, x2, y2, z2, colour, width, o) {
+    o = o || {};
+    return { line: [[Number(x1) || 0, Number(y1) || 0, Number(z1) || 0], [Number(x2) || 0, Number(y2) || 0, Number(z2) || 0]], c: colour, w: width === undefined ? (o.px ? 1 : 0.05) : Number(width) || 0, px: Boolean(o.px), layer: Number(o.layer) || 0 };
   }
   var BOX_P = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
   var BOX_F = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]];
@@ -211,7 +244,7 @@
   /** An upright cylinder (or a cone, with o.top a smaller radius), radius r and height h, centred on x, y, z. */
   function cylinder(x, y, z, r, h, colour, o) {
     o = o || {};
-    var n = clamp(Math.round(o.sides || 10), 3, 32);
+    var n = clamp(mRound(o.sides || 10), 3, 32);
     var rt = o.top === undefined ? r : Number(o.top);
     var pts = [];
     var faces = [];
@@ -219,8 +252,8 @@
     var high = [];
     for (var i = 0; i < n; i++) {
       var a = (i / n) * Math.PI * 2;
-      pts.push([Math.cos(a) * r, -h / 2, Math.sin(a) * r]);
-      pts.push([Math.cos(a) * rt, h / 2, Math.sin(a) * rt]);
+      pts.push([mCos(a) * r, -h / 2, mSin(a) * r]);
+      pts.push([mCos(a) * rt, h / 2, mSin(a) * rt]);
       low.push(2 * i);
       high.push(2 * i + 1);
       var j = (i + 1) % n;
@@ -233,7 +266,7 @@
   /** A ball of radius r centred on x, y, z; o.detail 1 to 4 sets how round it is. */
   function sphere(x, y, z, r, colour, o) {
     o = o || {};
-    var d = clamp(Math.round(o.detail || 2), 1, 4);
+    var d = clamp(mRound(o.detail || 2), 1, 4);
     var rings = 2 + 2 * d;
     var segs = 4 + 4 * d;
     var pts = [];
@@ -242,7 +275,7 @@
       var v = (i / rings) * Math.PI;
       for (var j = 0; j < segs; j++) {
         var u = (j / segs) * Math.PI * 2;
-        pts.push([Math.sin(v) * Math.cos(u) * r, Math.cos(v) * r, Math.sin(v) * Math.sin(u) * r]);
+        pts.push([mSin(v) * mCos(u) * r, mCos(v) * r, mSin(v) * mSin(u) * r]);
       }
     }
     for (i = 0; i < rings; i++) {
@@ -256,20 +289,30 @@
     }
     return mesh(pts, faces, colour, extend(o, { x: x, y: y, z: z, convex: true }));
   }
-  /** A flat w by d rectangle lying on the ground plane at height y, centred on x, z; seen from both sides. */
+  /**
+   * A flat w by d rectangle lying on the ground plane at height y, centred on x, z; seen from both sides. o.rows cuts
+   * it into that many strips along z, each sorted (and fogged) at its own distance; o.colours then colours each strip.
+   */
   function plane(x, y, z, w, d, colour, o) {
-    var pts = [[-w / 2, 0, -d / 2], [w / 2, 0, -d / 2], [w / 2, 0, d / 2], [-w / 2, 0, d / 2]];
-    return mesh(pts, [[0, 1, 2, 3]], colour, extend(o, { x: x, y: y, z: z, twoSided: true }));
+    var n = clamp(mRound(Number(o && o.rows) || 1), 1, 200);
+    var pts = [];
+    var faces = [];
+    for (var i = 0; i <= n; i++) {
+      var at = -d / 2 + (d * i) / n;
+      pts.push([-w / 2, 0, at], [w / 2, 0, at]);
+      if (i < n) faces.push([2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2]);
+    }
+    return mesh(pts, faces, colour, extend(o, { x: x, y: y, z: z, twoSided: true }));
   }
   /** A ring standing upright and facing the camera's way (a hoop to fly through): radius r, tube thickness t. */
   function ring(x, y, z, r, t, colour, o) {
     o = o || {};
-    var n = clamp(Math.round(o.sides || 12), 6, 32);
+    var n = clamp(mRound(o.sides || 12), 6, 32);
     var pts = [];
     var faces = [];
     for (var i = 0; i < n; i++) {
       var a = (i / n) * Math.PI * 2;
-      var c = Math.cos(a), s = Math.sin(a);
+      var c = mCos(a), s = mSin(a);
       pts.push([c * (r - t / 2), s * (r - t / 2), -t / 2], [c * (r + t / 2), s * (r + t / 2), -t / 2], [c * (r + t / 2), s * (r + t / 2), t / 2], [c * (r - t / 2), s * (r - t / 2), t / 2]);
     }
     for (i = 0; i < n; i++) {
@@ -288,18 +331,20 @@
 
   /**
    * A camera at x, y, z, turned by yaw (to the right) and pitch (up), with a field of view in degrees, looking at a
-   * board of width by height. near and far bound what it sees.
+   * board of width by height. near and far bound what it sees. horizon is how far down the board the point straight
+   * ahead is (half the height unless given).
    */
   function camera(o) {
     o = o || {};
+    var height = Number(o.height) || 320;
     return {
       x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw: o.yaw || 0, pitch: o.pitch || 0,
-      fov: clamp(Number(o.fov) || 70, 20, 140), near: Math.max(0.01, Number(o.near) || 0.1), far: Number(o.far) || 100,
-      width: Number(o.width) || 240, height: Number(o.height) || 320,
+      fov: clamp(Number(o.fov) || 70, 20, 140), near: mMax(0.01, Number(o.near) || 0.1), far: Number(o.far) || 100,
+      width: Number(o.width) || 240, height: height, horizon: o.horizon === undefined ? height / 2 : Number(o.horizon) || 0,
     };
   }
   function viewOf(cam) {
-    return { cy: Math.cos(cam.yaw), sy: Math.sin(cam.yaw), cp: Math.cos(cam.pitch), sp: Math.sin(cam.pitch), f: cam.height / 2 / Math.tan((cam.fov * Math.PI) / 360) };
+    return { cy: mCos(cam.yaw), sy: mSin(cam.yaw), cp: mCos(cam.pitch), sp: mSin(cam.pitch), f: cam.height / 2 / Math.tan((cam.fov * Math.PI) / 360), h: cam.horizon === undefined ? cam.height / 2 : cam.horizon };
   }
   function toView(cam, v, p) {
     var x = p[0] - cam.x, y = p[1] - cam.y, z = p[2] - cam.z;
@@ -317,16 +362,31 @@
     var v = viewOf(cam);
     var q = toView(cam, v, [x, y, z]);
     if (q[2] < cam.near) return null;
-    return [cam.width / 2 + (q[0] * v.f) / q[2], cam.height / 2 - (q[1] * v.f) / q[2], q[2]];
+    return [cam.width / 2 + (q[0] * v.f) / q[2], v.h - (q[1] * v.f) / q[2], q[2]];
   }
   function r1(n) {
-    return Math.round(n * 10) / 10;
+    return mRound(n * 10) / 10;
+  }
+  /** Whether a ball (its middle as the camera sees it) is wholly outside what the camera sees. */
+  function ballOut(cam, v, q, r) {
+    if (q[2] + r < cam.near || q[2] - r > cam.far) return true;
+    // The four sides of the view, each a plane through the camera: how far outside it the middle is.
+    var f = v.f, half = cam.width / 2, up = v.h, down = cam.height - v.h;
+    return (mAbs(q[0]) * f - q[2] * half) / mSqrt(f * f + half * half) > r ||
+      (q[1] * f - q[2] * up) / mSqrt(f * f + up * up) > r ||
+      (-q[1] * f - q[2] * down) / mSqrt(f * f + down * down) > r;
+  }
+  /** Whether a box on the board is wholly off it. */
+  function boxOut(cam, x1, y1, x2, y2) {
+    return x2 < 0 || y2 < 0 || x1 > cam.width || y1 > cam.height;
   }
 
   /**
-   * The meshes, seen by the camera, as "poly" shapes from far to near. Options: light ([x, y, z], the way light comes
-   * from), ambient (0 to 1, how bright a face in shadow is), fog (a hex colour things fade into), fogStart and fogEnd
-   * (distances), maxFaces. Shading and fog work on hex colours; a theme colour name is painted as it is.
+   * What the camera sees of the meshes, sprites and lines, as shapes from far to near ("poly" for faces; "circle",
+   * "text", "image" and "line" for the rest). Options: light ([x, y, z], the way light comes from), ambient (0 to 1, how
+   * bright a face in shadow is), fog (a hex colour things fade into), fogStart and fogEnd (distances), maxFaces.
+   * Shading and fog work on hex colours; a theme colour name is painted as it is. stats: an object to add this render's
+   * counts to: asked (faces, sprites and lines in the scene), culled (those out of view) and painted.
    */
   function render(cam, meshes, o) {
     o = o || {};
@@ -335,15 +395,77 @@
     var amb = o.ambient === undefined ? 0.45 : clamp(Number(o.ambient), 0, 1);
     var fogEnd = o.fogEnd === undefined ? cam.far : Number(o.fogEnd);
     var fogStart = o.fogStart === undefined ? fogEnd * 0.5 : Number(o.fogStart);
-    var max = Math.min(D3_MAX_FACES, Number(o.maxFaces) || D3_MAX_FACES);
+    var max = mMin(D3_MAX_FACES, Number(o.maxFaces) || D3_MAX_FACES);
     var faces = [];
     var list = [];
     (Array.isArray(meshes) ? meshes : [meshes]).forEach(function add(m) {
       if (Array.isArray(m)) return m.forEach(add);
-      if (m && m.p && m.f) list.push(m);
+      if (m && ((m.p && m.f) || m.sprite || m.line)) list.push(m);
     });
+    var asked = 0, culled = 0;
+    for (var li = 0; li < list.length; li++) asked += list[li].f ? list[li].f.length : 1;
+    function fogged(col, depth) {
+      if (!o.fog || !(fogEnd > fogStart)) return col;
+      // A see-through colour (#rrggbbaa) fades too, and stays as see-through as it was.
+      var alpha = /^#[0-9a-f]{8}$/i.test(col) ? col.slice(7) : "";
+      var solid = alpha ? col.slice(0, 7) : col;
+      return rgb(solid) ? mix(solid, o.fog, (depth - fogStart) / (fogEnd - fogStart)) + alpha : col;
+    }
+    function put(m, depth, shape) {
+      // Depths that differ only by rounding count as equal, so things in one plane keep the order they were given in.
+      faces.push({ l: m.layer || 0, d: mRound(depth * 1e6), s: shape });
+    }
+    function addSprite(m) {
+      var q = toView(cam, v, m.at);
+      if (!(q[2] >= cam.near && q[2] <= cam.far)) return false;
+      var w = m.sprite;
+      var k = m.px ? 1 : v.f / q[2];
+      var x = cam.width / 2 + (q[0] * v.f) / q[2], y = v.h - (q[1] * v.f) / q[2];
+      if (w.image !== undefined) {
+        var iw = (Number(w.w) || 1) * k, ih = (Number(w.h) || Number(w.w) || 1) * k;
+        if (boxOut(cam, x - iw / 2, y - ih / 2, x + iw / 2, y + ih / 2)) return false;
+        var pic = ["image", w.image, r1(x - iw / 2), r1(y - ih / 2), r1(iw), r1(ih), w.opacity === undefined ? 1 : w.opacity];
+        if (w.sw !== undefined) pic.push(w.sx || 0, w.sy || 0, w.sw, w.sh);
+        put(m, q[2], pic);
+      } else if (w.text !== undefined) {
+        var size = (Number(w.size) || 1) * k, long = String(w.text).length * size;
+        // The runtime paints no text smaller than 4, so smaller text would stop shrinking: it is left out instead.
+        if (size < 4 || boxOut(cam, x - long, y - size, x + long, y + size)) return false;
+        put(m, q[2], ["text", r1(x), r1(y), String(w.text), fogged(w.colour || "fg", q[2]), r1(size), w.align || "center"]);
+      } else {
+        var r = (Number(w.circle) || 0) * k;
+        if (!(r > 0) || boxOut(cam, x - r, y - r, x + r, y + r)) return false;
+        put(m, q[2], ["circle", r1(x), r1(y), mMax(0.1, r1(r)), fogged(w.colour || "fg", q[2])]);
+      }
+      return true;
+    }
+    function addLine(m) {
+      var a = toView(cam, v, m.line[0]), b = toView(cam, v, m.line[1]);
+      if ((a[2] < cam.near && b[2] < cam.near) || mMin(a[2], b[2]) > cam.far) return false;
+      var cut = function (from, to) {
+        var t = (cam.near - from[2]) / (to[2] - from[2]);
+        return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, cam.near];
+      };
+      if (a[2] < cam.near) a = cut(a, b);
+      else if (b[2] < cam.near) b = cut(b, a);
+      var depth = (a[2] + b[2]) / 2;
+      var w = m.px ? m.w : (m.w * v.f) / depth;
+      var x1 = cam.width / 2 + (a[0] * v.f) / a[2], y1 = v.h - (a[1] * v.f) / a[2];
+      var x2 = cam.width / 2 + (b[0] * v.f) / b[2], y2 = v.h - (b[1] * v.f) / b[2];
+      if (boxOut(cam, mMin(x1, x2) - w / 2, mMin(y1, y2) - w / 2, mMax(x1, x2) + w / 2, mMax(y1, y2) + w / 2)) return false;
+      put(m, depth, ["line", r1(x1), r1(y1), r1(x2), r1(y2), fogged(m.c, depth), mMax(0.1, r1(w))]);
+      return true;
+    }
     for (var mi = 0; mi < list.length && faces.length < max; mi++) {
       var m = list[mi];
+      if (!m.f) {
+        if (!(m.sprite ? addSprite(m) : addLine(m))) culled++;
+        continue;
+      }
+      if (m.r !== undefined && ballOut(cam, v, toView(cam, v, m.at), m.r)) {
+        culled += m.f.length;
+        continue;
+      }
       var vp = m.p.map(function (p) {
         return toView(cam, v, p);
       });
@@ -377,31 +499,54 @@
             poly.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, cam.near]);
           }
         }
-        if (poly.length < 3) continue;
+        if (poly.length < 3) {
+          culled++;
+          continue;
+        }
         var depth = 0, nearest = Infinity;
         for (k = 0; k < poly.length; k++) {
           depth += poly[k][2];
-          nearest = Math.min(nearest, poly[k][2]);
+          nearest = mMin(nearest, poly[k][2]);
         }
         depth /= poly.length;
-        if (nearest > cam.far) continue;
+        if (nearest > cam.far) {
+          culled++;
+          continue;
+        }
+        var flat = [];
+        var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+        for (k = 0; k < poly.length; k++) {
+          var sx = cam.width / 2 + (poly[k][0] * v.f) / poly[k][2], sy = v.h - (poly[k][1] * v.f) / poly[k][2];
+          x1 = mMin(x1, sx);
+          x2 = mMax(x2, sx);
+          y1 = mMin(y1, sy);
+          y2 = mMax(y2, sy);
+          flat.push(r1(sx), r1(sy));
+        }
+        if (boxOut(cam, x1, y1, x2, y2)) {
+          culled++;
+          continue;
+        }
         var lit = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
         if (m.two && !facing) lit = -lit;
-        var shade = amb + (1 - amb) * Math.max(0, lit);
+        var shade = amb + (1 - amb) * mMax(0, lit);
         var col = (m.fc && m.fc[fi]) || m.c;
         var rc = rgb(col);
         if (rc) {
           col = hex(rc[0] * shade, rc[1] * shade, rc[2] * shade);
           if (o.fog && fogEnd > fogStart) col = mix(col, o.fog, (depth - fogStart) / (fogEnd - fogStart));
         }
-        var pts = ["poly", col];
-        for (k = 0; k < poly.length; k++) pts.push(r1(cam.width / 2 + (poly[k][0] * v.f) / poly[k][2]), r1(cam.height / 2 - (poly[k][1] * v.f) / poly[k][2]));
-        faces.push({ d: depth, s: pts });
+        put(m, depth, ["poly", col].concat(flat));
       }
     }
     faces.sort(function (x, y) {
-      return y.d - x.d;
+      return x.l - y.l || y.d - x.d;
     });
+    if (o.stats) {
+      o.stats.asked = (o.stats.asked || 0) + asked;
+      o.stats.culled = (o.stats.culled || 0) + culled;
+      o.stats.painted = (o.stats.painted || 0) + faces.length;
+    }
     return faces.map(function (f) {
       return f.s;
     });
@@ -418,6 +563,8 @@
     sphere: sphere,
     plane: plane,
     ring: ring,
+    sprite: sprite3,
+    line: line3,
     tint: tint,
     mix: mix,
     maxFaces: D3_MAX_FACES,

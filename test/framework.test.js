@@ -328,11 +328,92 @@ test("the 3D kit turns a scene into shapes: hidden faces dropped, the near plane
   assert.deepEqual(d3.render(cam, [d3.sphere(1, 1, 4, 1, "#4080ff"), d3.ring(0, 2, 8, 1.5, 0.3, "#ffcc33")]), d3.render(cam, [d3.sphere(1, 1, 4, 1, "#4080ff"), d3.ring(0, 2, 8, 1.5, 0.3, "#ffcc33")]));
 });
 
+const kitD3 = async () => (await import("../framework/check.js")).loadGame("function game() {}", kitJs).kit.d3;
+
+test("the 3D kit sorts sprites and lines in among the faces, scales them and fades them into the fog", async () => {
+  const d3 = await kitD3();
+  const cam = d3.camera({ width: 240, height: 320 });
+  const wall = (z, colour) => d3.mesh([[-1, -1, z], [1, -1, z], [1, 1, z], [-1, 1, z]], [[0, 1, 2, 3]], colour, { twoSided: true });
+  const scene = [
+    d3.sprite(0, 0, 5, { text: "Hi", size: 1, colour: "#ffffff" }), wall(4, "a1"), d3.sprite(0, 0, 15, { circle: 1, colour: "#ff0000" }),
+    d3.line(-1, 0, 7, 1, 0, 7, "#00ff00", 0.1), wall(10, "a2"), d3.sprite(0, 0, 12, { image: "tree", w: 2, h: 4 }),
+  ];
+  const list = plain(d3.render(cam, scene));
+  assert.deepEqual(list.map((s) => s[0]), ["circle", "image", "poly", "line", "text", "poly"]);
+  // Twice as far is half as big; px keeps its size at any distance.
+  const r = (z, o) => d3.render(cam, [d3.sprite(0, 0, z, { circle: 1, colour: "a1" }, o)])[0][3];
+  assert.ok(Math.abs(r(5) - 2 * r(10)) < 0.11);
+  assert.equal(r(5, { px: true }), 1);
+  assert.equal(r(10, { px: true }), 1);
+  // A picture keeps its middle on the point.
+  const [, name, x, y, w, h] = list[1];
+  assert.equal(name, "tree");
+  assert.ok(Math.abs(x + w / 2 - 120) < 0.2 && Math.abs(y + h / 2 - 160) < 0.2 && Math.abs(h - 2 * w) < 0.2);
+  // Fog reaches them, see-through colours too; a theme colour stays.
+  const fog = { fog: "#000000", fogStart: 1, fogEnd: 5 };
+  const colours = (c) => [d3.sprite(0, 0, 9, { circle: 1, colour: c }), d3.sprite(0, 0, 9, { text: "A", size: 1, colour: c }), d3.line(0, 0, 9, 1, 0, 9, c, 1)];
+  const seen = (c) => plain(d3.render(cam, colours(c), fog)).map((s) => (s[0] === "line" ? s[5] : s[4]));
+  assert.deepEqual(seen("#ff0000"), ["#000000", "#000000", "#000000"]);
+  assert.deepEqual(seen("#ff000080"), ["#00000080", "#00000080", "#00000080"]);
+  assert.deepEqual(seen("a1"), ["a1", "a1", "a1"]);
+  // A line that runs behind the camera is cut at the near plane; one wholly behind, and a sprite there, are gone.
+  const cut = d3.render(cam, [d3.line(0.05, -1, -5, 0.05, -1, 5, "a1", 0.1)]);
+  assert.equal(cut.length, 1);
+  assert.ok(cut[0].slice(1, 5).every((n) => Number.isFinite(n)));
+  assert.equal(d3.render(cam, [d3.line(0, 0, -5, 1, 0, -2, "a1", 0.1), d3.sprite(0, 0, -3, { circle: 1, colour: "a1" })]).length, 0);
+});
+
+test("the 3D kit drops what is out of view, and counts it", async () => {
+  const d3 = await kitD3();
+  const cam = d3.camera({ width: 240, height: 320, far: 50 });
+  const at = (x, y, z) => d3.box(x, y, z, 1, 1, 1, "#c06030");
+  for (const p of [[40, 0, 10], [-40, 0, 10], [0, 40, 10], [0, -40, 10], [0, 0, 60], [0, 0, -5]]) {
+    const stats = {};
+    assert.equal(d3.render(cam, [at(...p)], { stats }).length, 0, String(p));
+    assert.deepEqual(plain(stats), { asked: 6, culled: 6, painted: 0 }, String(p));
+  }
+  // The faces of a big mesh are dropped one by one, and what is off the board does not use up maxFaces.
+  const strip = d3.plane(0, -1, 0, 4, 80, "#305020", { rows: 80 });
+  const stats = {};
+  const seen = d3.render(cam, [strip], { stats });
+  assert.ok(seen.length > 20 && seen.length < 41);
+  assert.equal(stats.asked, 80);
+  assert.equal(stats.culled + stats.painted, 80);
+  assert.equal(d3.render(cam, [at(40, 0, 10), at(0, 0, 10)], { maxFaces: 1 }).length, 1);
+  // A mesh half on the board stays, whatever way the camera is turned.
+  for (const yaw of [0, 1, 2.5, -2]) {
+    const turned = d3.camera({ yaw, pitch: 0.4, width: 240, height: 320 });
+    assert.ok(d3.render(turned, [d3.sphere(Math.sin(yaw) * 5, 5 * Math.tan(0.4), Math.cos(yaw) * 5, 1, "#ffffff")]).length > 5, "yaw " + yaw);
+  }
+});
+
+test("the 3D kit paints a lower layer first, cuts a plane into rows, and moves the horizon", async () => {
+  const d3 = await kitD3();
+  const cam = d3.camera({ y: 2, width: 240, height: 320 });
+  const kinds = (o) => plain(d3.render(cam, [d3.box(0, 0.5, 20, 1, 1, 1, "a1"), d3.plane(0, 0, 10, 8, 18, "a2", o)])).map((s) => s[1]);
+  assert.equal(kinds({}).at(-1), "a2", "by distance alone the near floor covers the box");
+  assert.equal(kinds({ layer: -1 })[0], "a2");
+  assert.equal(kinds({ layer: -1 }).at(-1), "a1");
+  // In rows, the far strips go behind the box and the near ones in front.
+  const rows = plain(d3.render(cam, [d3.box(0, 0.5, 10, 1, 1, 1, "a1"), d3.plane(0, 0, 10, 8, 18, "a2", { rows: 6 })])).map((s) => s[1]);
+  assert.equal(rows.filter((c) => c === "a2").length, 6);
+  assert.ok(rows[0] === "a2" && rows.at(-1) === "a2" && rows.includes("a1"));
+  // Things in one plane keep the order they were given in.
+  const flat = ["a1", "a2", "fg", "bg"].map((c, i) => d3.mesh([[-1, 0, 7.3], [0.3 * i, 2, 7.3], [1, 0.1, 7.3]], [[0, 1, 2]], c, { twoSided: true }));
+  assert.deepEqual(plain(d3.render(cam, flat)).map((s) => s[1]), ["a1", "a2", "fg", "bg"]);
+  assert.equal(d3.project(d3.camera({ width: 240, height: 320 }), 0, 0, 9)[1], 160);
+  assert.equal(d3.project(d3.camera({ width: 240, height: 320, horizon: 90 }), 0, 0, 9)[1], 90);
+});
+
 test("the 3D template makes a game that passes", async () => {
   const fs = await import("node:fs");
   const code = fs.readFileSync(resolve(root, "templates/3d/game.js"), "utf8");
   assert.deepEqual(codeProblems(code), []);
-  assert.deepEqual(playProblems(code, kitJs).problems, []);
+  const played = playProblems(code, kitJs);
+  assert.deepEqual(played.problems, []);
+  // The checker says how much the scene of its fullest frame held, and how much of that was out of view.
+  assert.ok(played.report.faces > 20 && played.report.culled >= 0 && played.report.culled < played.report.faces);
+  assert.equal(playProblems(fs.readFileSync(resolve(root, "templates/arcade/game.js"), "utf8"), kitJs).report.faces, undefined);
   assert.deepEqual(svgProblems(fs.readFileSync(resolve(root, "templates/3d/cover.svg"), "utf8")), []);
 });
 
