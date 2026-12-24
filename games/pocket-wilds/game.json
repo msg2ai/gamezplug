@@ -1,0 +1,39 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "pocket-wilds",
+  "name": "Pocket Wilds",
+  "summary": "Pick a fire, water or grass partner, survive the wild meadow, evolve twice and beat Boulderback.",
+  "description": "Choose one of three monster partners and head into the meadow. Your partner attacks by itself: you do the moving, the dodging and the choosing.\n\nCollect the gems wild monsters drop, pick an upgrade at every level and evolve at levels 4 and 8. After 100 seconds Boulderback arrives. Trick it into rolling into the edge of the meadow, and hit it while it is dazed.\n\nThis is the small edition of Pocket Wilds, an original game by Shrayash Pradhan.",
+  "category": "action",
+  "tags": ["survival", "monsters", "pixel-art", "upgrades", "boss"],
+  "author": {
+    "name": "Shrayash Pradhan",
+    "github": "shrayash1",
+    "url": "https://shrayash.com.np/"
+  },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Survive for 100 seconds, grow stronger, then beat Boulderback.",
+    "controls": [
+      { "keys": "Arrows or WASD", "does": "Move, and choose a card" },
+      { "keys": "Space or Enter", "does": "Dash, and take the chosen card" },
+      { "keys": "Hold a finger or the mouse", "does": "Walk towards it; tap a card to take it" },
+      { "keys": "P or Escape", "does": "Pause" }
+    ],
+    "tips": [
+      "Fire beats grass, grass beats water, water beats fire: a strong hit does half as much damage again.",
+      "Nothing can hurt you during a dash. The white line under your health shows when it is ready.",
+      "Boulderback shows a red path before it rolls. Step aside, and it dazes itself on the edge of the meadow.",
+      "A dazed Boulderback takes double damage."
+    ]
+  },
+  "theme": "grove",
+  "layout": "stacked",
+  "minutes": 3,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "A small orange fox monster with a flame crest faces a huge stone beast in a meadow, with little fire, water and leaf monsters around them"
+  },
+  "prompts": ["Play Pocket Wilds", "I want a monster survival game"]
+}
