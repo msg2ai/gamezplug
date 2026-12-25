@@ -514,6 +514,9 @@
           }
         } : null,
         failed: failed,
+        // Whose game it is (framework/README.md), as other games get it in ctx.brand, and the host's pictures by name.
+        brand: typeof GAME_BRAND !== "undefined" ? GAME_BRAND : null,
+        pictures: typeof GAME_BRAND_IMAGES !== "undefined" ? GAME_BRAND_IMAGES : null,
       });
       fit();
     }).catch(failed);

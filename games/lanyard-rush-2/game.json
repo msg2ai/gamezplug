@@ -1,0 +1,66 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "lanyard-rush-2",
+  "name": "Lanyard Rush 2.0",
+  "summary": "A 60-second 3D coaster ride from the front seat: launch, loop, lean through the lane gates and throw your hands up on the drops.",
+  "description": "Take the front seat of a launch coaster through three conference parks: golden hour over halls and lakes, a neon harbour at night, and a snowy summit at first light. Race the Afterparty, a rival train on the track beside yours, from the front seat, behind the train or with a cinematic camera.\n\nLean through the lanes that pay, catch badges, duck the low beams and dodge the swinging signs. Hands up on drops and loops builds your scream, which multiplies every score. Pick the wild or the smooth route at the switch, chase your own ghost, unlock trains, paint and lights, or ride endless laps that keep getting faster.\n\nA host can put its own name, colours, logo and sponsors on the ride. The full 3D ride needs a browser with WebGL 2; elsewhere a simple coaster plays instead.",
+  "category": "racing",
+  "tags": [
+    "3d",
+    "roller-coaster",
+    "arcade",
+    "keyboard",
+    "touch",
+    "events"
+  ],
+  "author": {
+    "name": "BizPlug",
+    "github": "msg2ai",
+    "url": "https://www.bizplug.ai"
+  },
+  "version": "2.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Ride one lap in about a minute: score for the gold pass and beat the Afterparty train to the station.",
+    "controls": [
+      {
+        "keys": "Left and right, or A and D",
+        "does": "Lean into a lane"
+      },
+      {
+        "keys": "Space or Hands up",
+        "does": "Hold for hands up: scream on drops and loops"
+      },
+      {
+        "keys": "Up or Boost",
+        "does": "Spend the boost meter to go faster"
+      },
+      {
+        "keys": "C",
+        "does": "Change camera"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "On a phone, drag anywhere to lean and hold the two round buttons.",
+      "A gold light down the track means a drop or a loop is close: hands up.",
+      "Hands up under a red and white beam costs your chain. So does a closed lane.",
+      "Pictures too slow or too plain? Settings has three graphics levels."
+    ]
+  },
+  "theme": "arcade",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 1,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "An orange coaster train, its riders' hands in the air, bursts out of a neon light tunnel through a three-lane gate, over dark water in front of a lit city at night"
+  },
+  "prompts": [
+    "Let's play Lanyard Rush 2.0",
+    "Ride a 3D roller coaster from the front seat"
+  ]
+}
