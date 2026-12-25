@@ -115,7 +115,7 @@ export class Park {
 
   // ---- everything ----
   set(track, ride) {
-    if (this.root) { this.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } }); }
+    if (this.root) { this.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) if (m?.map) { m.map.dispose(); m.dispose(); } }); }
     this.root = new THREE.Group(); this.scene.add(this.root); this.near = []; this.track = track; this.ride = ride; const r = (this.r = rng(ride.seed)), b = this.brand, q = this.q, mt = this.mat, L = track.main, n = L.n, o = frame(), dens = q.plants * ride.plants, town = ride.kind !== "summit"; track.all = [track.main, track.rival, track.wild].filter(Boolean);
     U.uSnow.value = town ? 0 : 1; U.uCity.value = ride.kind === "harbor" ? 1 : ride.kind === "expo" ? 0.25 : 0; U.uBoxS.value.set(0, 0, 0, 0); U.uA1.value.set(b.a1); U.uA2.value.set(b.a2); mt.rail.color.set(ride.rail); mt.spine.color.set(b.own ? ride.spine : b.a1); mt.strip.uniforms.uBase.value.set(b.own ? "#38c8ff" : b.a2); ["uLandA", "uLandB", "uRock", "uShore"].forEach((k, i) => U[k].value.set(ride.land[i])); U.uFogY.value = 0;
     this.shape(track, ride); this.home = { x: L.d[0], y: L.d[1], z: L.d[2] };
