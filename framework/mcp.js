@@ -9,7 +9,16 @@
 import { cardHtml, crashTarget, hasBot } from "./card.js";
 
 export const PROTOCOL = "2025-06-18";
-export const SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/** The versions that open with initialize. */
+const WITH_INITIALIZE = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+/** The version with no initialize: each request names its version in _meta, and server/discover describes the server. */
+export const MODERN = "2026-07-28";
+export const SUPPORTED = [MODERN, ...WITH_INITIALIZE];
+/** How long a client of MODERN may keep an answer. Short, so that a wrong answer does not outlive its fix by much. */
+const KEEP_MS = 60_000;
+/** The requests whose answers MODERN lets a client keep, and so must say for how long. */
+const KEPT = ["server/discover", "tools/list", "resources/list", "resources/templates/list", "resources/read"];
+const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 export const SKYBRIDGE = "text/html+skybridge";
 export const MCP_APP = "text/html;profile=mcp-app";
 
@@ -168,7 +177,39 @@ export function createServer(bundle, opts = {}) {
 
   const isChatGpt = (ctx) => /openai|chatgpt/i.test(String(ctx?.userAgent ?? ""));
   const ok = (id, result) => ({ jsonrpc: "2.0", id, result });
-  const err = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
+  const err = (id, code, message, data) => ({ jsonrpc: "2.0", id, error: { code, message, ...(data ? { data } : {}) } });
+
+  const capabilities = { tools: { listChanged: false }, resources: { listChanged: false } };
+  const serverInfo = {
+    name: one ? `games-${one.id}` : "games-directory",
+    title: one ? one.name : siteName,
+    version: one ? one.version : String(bundle.version ?? "1"),
+    description: one ? one.summary : "Open-source games that play inside the chat: browse the directory, pick a game and play.",
+    ...(opts.siteUrl ? { websiteUrl: one ? page(one) : opts.siteUrl } : {}),
+    ...(Array.isArray(opts.icons) && opts.icons.length ? { icons: opts.icons } : {}),
+  };
+
+  /**
+   * One request, and the HTTP status of its answer. A request that names its version in _meta, and server/discover,
+   * follow MODERN: its results say that they are complete, who the server is and how long to keep them ("private",
+   * because the tools differ by client, isChatGpt), and its errors have an HTTP status. ChatGPT asks discover first
+   * and gives up, without trying initialize, when the answer does not list MODERN: so MODERN must stay listed there,
+   * and work.
+   */
+  function answer(m, ctx) {
+    const { id, method } = m;
+    const asked = m.params?._meta?.[VERSION_KEY];
+    if (asked !== undefined && !SUPPORTED.includes(asked)) return { status: 400, body: err(id, -32022, "Unsupported protocol version", { supported: SUPPORTED, requested: String(asked) }) };
+    if (method !== "server/discover" && (asked !== MODERN || method === "initialize")) return { status: 200, body: one_(m, ctx) };
+    const r = method === "server/discover" ? ok(id, { supportedVersions: SUPPORTED, capabilities, instructions }) : method === "ping" ? err(id, -32601, `Method not found: ${method}`) : one_(m, ctx);
+    if (r.error) {
+      // A card that is not found is "invalid params" in MODERN.
+      if (r.error.code === -32002) r.error.code = -32602;
+      return { status: r.error.code === -32601 ? 404 : 200, body: r };
+    }
+    const kept = KEPT.includes(method) ? { ttlMs: KEEP_MS, cacheScope: "private" } : {};
+    return { status: 200, body: ok(id, { resultType: "complete", ...r.result, ...kept, _meta: { ...r.result._meta, "io.modelcontextprotocol/serverInfo": serverInfo } }) };
+  }
 
   function one_(m, ctx) {
     const { id, method, params = {} } = m;
@@ -176,16 +217,9 @@ export function createServer(bundle, opts = {}) {
       case "initialize": {
         const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
         return ok(id, {
-          protocolVersion: SUPPORTED.includes(asked) ? asked : PROTOCOL,
-          capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
-          serverInfo: {
-            name: one ? `games-${one.id}` : "games-directory",
-            title: one ? one.name : siteName,
-            version: one ? one.version : String(bundle.version ?? "1"),
-            description: one ? one.summary : "Open-source games that play inside the chat: browse the directory, pick a game and play.",
-            ...(opts.siteUrl ? { websiteUrl: one ? page(one) : opts.siteUrl } : {}),
-            ...(Array.isArray(opts.icons) && opts.icons.length ? { icons: opts.icons } : {}),
-          },
+          protocolVersion: WITH_INITIALIZE.includes(asked) ? asked : PROTOCOL,
+          capabilities,
+          serverInfo,
           instructions,
         });
       }
@@ -240,9 +274,6 @@ export function createServer(bundle, opts = {}) {
         log({ event: "tool", tool: name, game: r.structuredContent?.game ?? null, ok: !r.isError, ms: Date.now() - t0, client: ctx.userAgent ?? "" });
         return ok(id, { ...r, isError: Boolean(r.isError), _meta: isChatGpt(ctx) ? { ...t._meta, ui: { resourceUri: uri.sky } } : t._meta });
       }
-      // server/discover, which newer clients (protocol 2026-07-28) send first, is left unknown on purpose: this server
-      // speaks only the versions that open with initialize, and by the specification an answer to discover says that a
-      // server speaks 2026-07-28 or later. The unknown method is what sends such a client on to initialize.
       default:
         return err(id, -32601, `Method not found: ${method}`);
     }
@@ -258,8 +289,8 @@ export function createServer(bundle, opts = {}) {
       if (body === undefined || body === null || typeof body !== "object") return { status: 400, body: err(null, -32700, "Parse error") };
       const msgs = Array.isArray(body) ? body : [body];
       if (msgs.every((m) => !m || m.id === undefined)) return { status: 202, body: null };
-      const out = msgs.filter((m) => m && m.id !== undefined).map((m) => (m.jsonrpc !== "2.0" || typeof m.method !== "string" ? err(m.id ?? null, -32600, "Invalid request") : one_(m, ctx)));
-      return { status: 200, body: Array.isArray(body) ? out : out[0] };
+      const out = msgs.filter((m) => m && m.id !== undefined).map((m) => (m.jsonrpc !== "2.0" || typeof m.method !== "string" ? { status: 200, body: err(m.id ?? null, -32600, "Invalid request") } : answer(m, ctx)));
+      return Array.isArray(body) ? { status: 200, body: out.map((r) => r.body) } : out[0];
     },
   };
 }
