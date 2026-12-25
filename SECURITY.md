@@ -35,7 +35,12 @@ Games are code from contributors that runs inside other people's chats. Several 
    images from that one origin, the platform's own, and nothing else (framework/README.md, "Errors the card
    reports"); a game cannot use it, since it cannot name the page. On the website each game runs in its own sandboxed frame (`sandbox="allow-scripts"`, no
    same origin) with a Content Security Policy that allows no network, no frames and no forms.
-6. **No secrets here.** This repository holds no credentials. Workflows that run a pull request's code have a
+6. **Page games are the exception, and are named.** A few games run as a page of their own instead of a pure function
+   (framework/README.md, "Page games"). That code can use the browser, so layers 1 to 3 do not hold it: it is reviewed
+   source in `pages/`, and `framework/card.js` names each such game with the SHA-256 of its built file. The checks refuse
+   page code anywhere else, or a built file that is not the one named, and CODEOWNERS keeps that list to maintainers.
+   It still runs only inside the frames of layer 5: no network, no storage, nothing loaded from outside.
+7. **No secrets here.** This repository holds no credentials. Workflows that run a pull request's code have a
    read-only token and no secrets; the preview workflow runs no pull request code at all.
 
 Static checks are not a proof: they catch mistakes and make abuse obvious to a reviewer. The sandboxes are what

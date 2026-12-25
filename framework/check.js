@@ -2,9 +2,11 @@
 // The pull request workflow (.github/workflows/check.yml), `npm run check` and the platform's catalog sync all run
 // these same checks, so what passes here is what gets published. Node only (it plays the game in node:vm).
 import vm from "node:vm";
+import { createHash } from "node:crypto";
+import { PAGE_GAMES } from "./card.js";
 import { svgProblems } from "./svg.js";
 
-export const LIMITS = { code: 48_000, shapes: 4000, playSteps: 3600, playMs: 5000, botSteps: 36_000, botMs: 10_000, data: 256_000, images: 24, imageBytes: 256_000 };
+export const LIMITS = { code: 48_000, shapes: 4000, playSteps: 3600, playMs: 5000, botSteps: 36_000, botMs: 10_000, data: 256_000, images: 24, imageBytes: 256_000, page: 400_000 };
 export const CATEGORIES = [
   { id: "action", name: "Action" },
   { id: "adventure", name: "Adventure" },
@@ -114,6 +116,13 @@ export function dataProblems(data) {
   if (data === null || data === undefined) return [];
   if (typeof data !== "string") return ["data.txt is not text."];
   const out = [];
+  if (data.startsWith("gamezplug-page")) {
+    // A page game (card.js PAGE_GAMES): one line that says so, then a compressed script.
+    if (data.length > LIMITS.page) out.push(`data.txt is ${data.length} characters; at most ${LIMITS.page} for a page game.`);
+    else if (!/^gamezplug-page 1 [0-9a-f]{16}\nH4sI[A-Za-z0-9+/]+={0,2}\n?$/.test(data)) out.push("data.txt is not a page game's packed page: build it again (framework/README.md, \"Page games\").");
+    if (SECRET.test(data)) out.push("data.txt looks like it holds a secret.");
+    return out;
+  }
   if (data.length > LIMITS.data) out.push(`data.txt is ${data.length} characters; at most ${LIMITS.data}.`);
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(data)) out.push("data.txt must be plain UTF-8 text: no control characters or bytes that are not text.");
   if (SECRET.test(data)) out.push("data.txt looks like it holds a secret.");
@@ -393,6 +402,18 @@ function dayToday() {
   return Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(2000, 0, 1)) / 86_400_000);
 }
 
+/**
+ * Page games are the framework's to allow: the game must be named in card.js PAGE_GAMES, with the hash of this very
+ * data.txt, so page code changes only together with the framework.
+ */
+export function pageProblems(folder, data) {
+  const page = typeof data === "string" && data.startsWith("gamezplug-page");
+  if (!Object.hasOwn(PAGE_GAMES, folder)) return page ? ["data.txt holds a page, and only the page games named in framework/card.js (PAGE_GAMES) may."] : [];
+  if (!page) return ["data.txt must hold the game's packed page: it is named in framework/card.js (PAGE_GAMES)."];
+  const hash = createHash("sha256").update(data).digest("hex");
+  return hash === PAGE_GAMES[folder] ? [] : [`data.txt is not the page that framework/card.js names: its SHA-256 is ${hash}. Review the change, then put that in PAGE_GAMES.`];
+}
+
 /** The files a game folder may hold, besides its images/ folder. */
 export const GAME_FILES = ["game.json", "game.js", "cover.svg", "README.md", "data.txt"];
 
@@ -401,14 +422,14 @@ export const GAME_FILES = ["game.json", "game.js", "cover.svg", "README.md", "da
  * null; images: { "<file>": bytes } from images/).
  */
 export function gameProblems({ folder, meta, code, cover, data = null, images = {}, extra = [] }, kitJs, themes, layouts = LAYOUTS) {
-  const out = [...metaProblems(meta, folder, themes, layouts), ...codeProblems(code), ...dataProblems(data)];
+  const out = [...metaProblems(meta, folder, themes, layouts), ...codeProblems(code), ...dataProblems(data), ...pageProblems(folder, data)];
   if (cover === undefined || cover === null) out.push("cover.svg is missing: every game needs artwork (16:9, see docs/artwork.md).");
   else out.push(...svgProblems(cover));
   const pics = gameImages(images);
   out.push(...pics.problems);
   for (const f of extra) out.push(`${f} is not part of a game folder (${GAME_FILES.join(", ")} and images/).`);
-  if (!out.length) out.push(...playProblems(code, kitJs, LIMITS.playSteps, { data: data ?? "", images: Object.keys(pics.images) }).problems);
-  if (!out.length) out.push(...botProblems(code, kitJs, { data: data ?? "" }).problems);
+  if (!out.length) out.push(...playProblems(code, kitJs, LIMITS.playSteps, { data: PAGE_GAMES[folder] ? "" : data ?? "", images: Object.keys(pics.images) }).problems);
+  if (!out.length) out.push(...botProblems(code, kitJs, { data: PAGE_GAMES[folder] ? "" : data ?? "" }).problems);
   return out;
 }
 

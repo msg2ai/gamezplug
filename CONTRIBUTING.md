@@ -64,5 +64,7 @@ The path from an idea to a game in the directory:
   ([docs/standalone-plugins.md](docs/standalone-plugins.md)). It must be open source (`repository`) and https.
 - **A theme or a layout.** See [THEMES.md](THEMES.md) and [LAYOUTS.md](LAYOUTS.md). A game may use a community theme
   or layout once it is merged: add the theme or layout first, then the game.
+- **A page game.** A game that needs the browser itself, such as a Three.js program, is a change to the framework, not a
+  game contribution ([framework/README.md](framework/README.md#page-games)). Open an issue first.
 - **The framework.** Changes to `framework/`, `scripts/` and `.github/` are reviewed by maintainers and checked
   against every game.

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canyon Glide 2.0</title>
+<meta name="claude:search" content="A 3D canyon racing game: fly a jet glider down a winding canyon against five rivals and your own ghost, through gates, arches, caves and falling rocks. Three canyons (desert, snow, jungle), an endless mode, a hangar of gliders, and chase, cockpit and cinematic cameras. Similar in feel to Wipeout and podracing.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>html,body,#game{margin:0;height:100%;overflow:hidden;background:#3a2440}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="game"><claude-share slot="share"></claude-share></div>
+<script type="module">
+import { mount } from "./js/game.js";
+const fonts = Object.fromEntries([500, 600, 800].map((w) => [w, `url(fonts/saira-condensed-${w}.woff2)`]));
+mount(document.getElementById("game"), { fonts });
+</script>
+</body>
+</html>

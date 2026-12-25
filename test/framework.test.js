@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { gunzipSync } from "node:zlib";
 import * as checks from "../framework/check.js";
 import { bundle, pluginProblems, readFramework } from "../framework/catalog.js";
 import { LAYOUTS, LIMITS, checkCommunityTheme, layoutRenderProblems, codeProblems, layoutProblems, metaProblems, playProblems, themeImageProblems, themeProblems } from "../framework/check.js";
 import { svgProblems } from "../framework/svg.js";
 import { createServer } from "../framework/mcp.js";
-import { cardData, cardHtml, hasBot, layoutCss, styleCss, themeCss } from "../framework/card.js";
+import { PAGE_GAMES, cardData, cardHtml, hasBot, layoutCss, styleCss, themeCss } from "../framework/card.js";
 
 const root = resolve(import.meta.dirname, "..");
 const { kitJs } = readFramework(root);
@@ -2170,4 +2171,40 @@ test("phone: a phone is known by its screen, and in full screen the card does no
   const card = readFileSync(resolve(root, "framework/card-ui.js"), "utf8");
   assert.match(card, /if \(t === "mobile" \|\| \(s > 0 && s < 600\)\) return true;/);
   assert.match(card, /if \(window\.openai && window\.openai\.displayMode === "fullscreen"\) \{\n\s+var max = Number\(window\.openai\.maxHeight\);/);
+});
+
+test("page games: only a game the framework names may hold a page, and only the reviewed one", () => {
+  const { dataProblems, pageProblems } = checks;
+  const page = readFileSync(resolve(root, "games/canyon-glide-2/data.txt"), "utf8");
+  assert.deepEqual(dataProblems(page), []);
+  assert.deepEqual(pageProblems("canyon-glide-2", page), []);
+  assert.match(pageProblems("my-game", page)[0], /only the page games named/);
+  assert.match(pageProblems("canyon-glide-2", page.replace(/H4sI/, "H4sJ"))[0], /not the page that framework\/card\.js names/);
+  assert.match(pageProblems("canyon-glide-2", null)[0], /must hold/);
+  assert.deepEqual(pageProblems("my-game", "[words]\napple"), []);
+  // The larger size is for a packed page alone: a script as it is, or anything after the first line, is refused.
+  assert.match(dataProblems("gamezplug-page 1 0123456789abcdef\nalert(1)")[0], /packed page/);
+  assert.match(dataProblems("gamezplug-page 1 0123456789abcdef\nH4sI" + "A".repeat(LIMITS.page))[0], /at most 400000/);
+  assert.match(dataProblems("a".repeat(LIMITS.data + 1))[0], /at most 256000/);
+});
+
+test("page games: the built page matches its sources and unpacks to the script the card runs", async () => {
+  const { sourceHash } = await import("../pages/canyon-glide-2/source-hash.mjs");
+  for (const id of Object.keys(PAGE_GAMES)) {
+    const [head, body] = readFileSync(resolve(root, "games", id, "data.txt"), "utf8").split("\n");
+    if (id === "canyon-glide-2") assert.equal(head, "gamezplug-page 1 " + sourceHash(), "run npm run build in pages/canyon-glide-2");
+    const js = gunzipSync(Buffer.from(body, "base64")).toString("utf8");
+    assert.match(js, /window\.GAME_PAGE=/);
+    assert.doesNotThrow(() => new vm.Script(js));
+  }
+});
+
+test("page games: the card marks the named game alone, and carries every other game as before", () => {
+  const b = bundle(root);
+  const data = cardData(b, {});
+  assert.deepEqual(data.games.filter((g) => g.page).map((g) => g.id), Object.keys(PAGE_GAMES));
+  // A game that only copies the first line, or takes the name without a page, stays an ordinary game.
+  const word = b.games.find((g) => g.id === "canyon-glide");
+  assert.equal(cardData({ ...b, games: [{ ...word, data: "gamezplug-page 1 0123456789abcdef\nH4sIAAAA" }] }, {}).games[0].page, undefined);
+  assert.equal(cardData({ ...b, games: [{ ...word, id: "canyon-glide-2" }] }, {}).games[0].page, undefined);
 });

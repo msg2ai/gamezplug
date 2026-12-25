@@ -1,0 +1,64 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "canyon-glide-2",
+  "name": "Canyon Glide 2.0",
+  "summary": "A 60-second 3D race through living canyons: skim the river, thread rock arches and boost past five rivals.",
+  "description": "Race five rivals through canyons of desert rock, snow and jungle, with waterfalls, caves, arches and a low sun through the haze. Fly from the chase camera, the cockpit or a cinematic camera, and pick your way where the canyon splits.\n\nFly close to the walls to fill your boost, beat your own ghost, and spend credits on new gliders, paint and trails. Endless mode keeps going until you hit something. The full 3D race needs a browser with WebGL 2; elsewhere a simple canyon flight plays instead.",
+  "category": "racing",
+  "tags": [
+    "3d",
+    "flying",
+    "racing",
+    "keyboard",
+    "touch"
+  ],
+  "author": {
+    "name": "BizPlug",
+    "github": "msg2ai",
+    "url": "https://www.bizplug.ai"
+  },
+  "version": "2.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Finish the canyon ahead of five rivals, in about a minute.",
+    "controls": [
+      {
+        "keys": "Arrows or WASD",
+        "does": "Steer, climb and dive"
+      },
+      {
+        "keys": "Space or Boost",
+        "does": "Boost"
+      },
+      {
+        "keys": "Shift or Brake",
+        "does": "Air brake"
+      },
+      {
+        "keys": "C",
+        "does": "Change camera"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "On a phone, drag anywhere to steer.",
+      "Skim walls, pillars and the river: near misses fill the boost.",
+      "Pictures too slow or too plain? Settings has three graphics levels."
+    ]
+  },
+  "theme": "synthwave",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 1,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "A white and orange glider banking over a river towards a rock arch in a red canyon at sunset, with two rivals ahead"
+  },
+  "prompts": [
+    "Let's play Canyon Glide 2.0",
+    "Race through a canyon in 3D"
+  ]
+}
