@@ -16,5 +16,7 @@ cd pages/canyon-glide-2 && npm ci && npm run build   # writes data.txt and print
 then put the hash in `PAGE_GAMES` in `framework/card.js`, raise `version` in `game.json`, and run
 `npm run check -- games/canyon-glide-2` and `npm test` from the root.
 
+`cover.svg` holds a frame of the desert race as the game draws it on High, without the score and buttons.
+
 three.js is MIT (its notice is in the packed script). The font is Saira Condensed, cut down to the letters the game
 uses, under the SIL Open Font License: `pages/canyon-glide-2/src/fonts/OFL.txt`.

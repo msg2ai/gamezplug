@@ -17,7 +17,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "MIT",
   "instructions": {
     "goal": "Finish the canyon ahead of five rivals, in about a minute.",
@@ -55,7 +55,7 @@
   "minutes": 1,
   "art": {
     "cover": "cover.svg",
-    "alt": "A white and orange glider banking over a river towards a rock arch in a red canyon at sunset, with two rivals ahead"
+    "alt": "A white glider banking over a sunlit river in a red rock canyon, chasing two rivals towards a glowing gate and a waterfall"
   },
   "prompts": [
     "Let's play Canyon Glide 2.0",

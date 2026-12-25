@@ -1,5 +1,5 @@
-// Artwork rules: a game's cover.svg may hold shapes, text, gradients and clip paths, and nothing that runs, loads or
-// links. The checker (check.ts) refuses a cover that breaks a rule; the card and the website then show it only as an
+// Artwork rules: a game's cover.svg may hold shapes, text, gradients, clip paths and one JPEG written into the file (a
+// screenshot, say), and nothing that runs, loads or links. The checker (check.ts) refuses a cover that breaks a rule; the card and the website then show it only as an
 // image (an <img> with a data: address), where a browser runs nothing anyway. No imports: Node and the website use it.
 
 const ELEMENTS = new Set([
@@ -19,10 +19,16 @@ const ATTRIBUTES = new Set([
   "vector-effect", "shape-rendering", "mix-blend-mode", "filterunits", "primitiveunits", "k1", "k2", "k3", "k4",
 ]);
 export const MAX_COVER_BYTES = 120_000;
+/** A JPEG inside the file: the only thing an <image> may show. "/9j/" is how a JPEG's first bytes read in base64. */
+const JPEG = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/;
 
-/** What is wrong with a cover, in plain words; an empty list when it may be shown. */
-export function svgProblems(svg) {
+/**
+ * What is wrong with a cover, in plain words; an empty list when it may be shown. picture: false refuses the JPEG too
+ * (a theme's artwork).
+ */
+export function svgProblems(svg, { picture = true } = {}) {
   const out = [];
+  let pictures = 0;
   const text = String(svg || "");
   if (!text.trim()) return ["cover.svg is empty."];
   if (Buffer.byteLength(text, "utf8") > MAX_COVER_BYTES) out.push(`cover.svg is ${Buffer.byteLength(text, "utf8")} bytes; at most ${MAX_COVER_BYTES}.`);
@@ -35,12 +41,14 @@ export function svgProblems(svg) {
   const seen = new Set();
   while ((m = tag.exec(body))) {
     const name = m[2].toLowerCase();
-    if (!ELEMENTS.has(name)) {
+    const image = picture && name === "image";
+    if (!ELEMENTS.has(name) && !image) {
       if (!seen.has(name)) out.push(`cover.svg uses <${m[2]}>, which artwork may not.`);
       seen.add(name);
       continue;
     }
     if (m[1]) continue;
+    if (image && ++pictures === 2) out.push("cover.svg may hold one <image>.");
     const attrs = /([^\s=/]+)\s*(?:=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
     let a;
     while ((a = attrs.exec(m[3]))) {
@@ -49,7 +57,9 @@ export function svgProblems(svg) {
       if (key === "/") continue;
       if (key.startsWith("on")) out.push(`cover.svg has an event handler (${a[1]}).`);
       else if (!ATTRIBUTES.has(key)) out.push(`cover.svg uses the attribute ${a[1]} on <${m[2]}>, which artwork may not.`);
-      else if ((key === "href" || key === "xlink:href") && !/^#[\w-]+$/.test(value)) out.push("cover.svg may link only to its own shapes (href=\"#id\").");
+      else if (image && (key === "href" || key === "xlink:href")) {
+        if (!JPEG.test(value)) out.push("cover.svg's <image> must be a JPEG written into the file (href=\"data:image/jpeg;base64,...\").");
+      } else if ((key === "href" || key === "xlink:href") && !/^#[\w-]+$/.test(value)) out.push("cover.svg may link only to its own shapes (href=\"#id\").");
       else if (/url\(\s*['"]?(?!#)/i.test(value)) out.push(`cover.svg loads something from outside (${a[1]}).`);
       else if (/javascript:|data:|expression\(|@import/i.test(value)) out.push(`cover.svg has code or an address in ${a[1]}.`);
     }
