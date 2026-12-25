@@ -1,0 +1,32 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "urban-living-run",
+  "name": "Urban Living Run",
+  "summary": "A 3D run through London: dodge buses, bring colour back to a grey city and gather a crew on the way to the festival.",
+  "description": "London has gone cookie-cutter grey. Run from Canary Wharf over Tower Bridge, through the City, Westminster and Notting Hill to the festival stage in Hammersmith. Collect Stay, Live and Work tokens: each set of three brings colour back to the streets.\n\nThe people you meet on the way join your crew and catch you when you trip. Jump the road works, slide under the beams, ride a drone over the rooftops, or run on top of the buses. Endless mode has no finish line. The full 3D run needs a browser with WebGL 2; elsewhere a simple street run plays instead.",
+  "category": "action",
+  "tags": ["3d", "runner", "london", "keyboard", "touch"],
+  "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Reach the festival in Hammersmith with as much colour and as many people as you can.",
+    "controls": [
+      { "keys": "Left and Right", "does": "Change lane" },
+      { "keys": "Up or Space", "does": "Jump" },
+      { "keys": "Down", "does": "Slide" },
+      { "keys": "P or Escape", "does": "Pause" }
+    ],
+    "tips": [
+      "On a phone, swipe to change lane, jump and slide.",
+      "Go for the kind of token you are missing: a full set of Stay, Live and Work builds a neighbourhood.",
+      "Yellow ramps lead up to the roofs of the buses, where the tokens are."
+    ]
+  },
+  "theme": "synthwave",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 2,
+  "art": { "cover": "cover.svg", "alt": "A runner and four crew members in festival lanyards waving on the road over Tower Bridge" },
+  "prompts": ["Let's play Urban Living Run", "Run through London in 3D"]
+}

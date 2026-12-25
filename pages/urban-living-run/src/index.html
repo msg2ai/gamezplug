@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Urban Living Run</title>
+<meta name="claude:search" content="A 3D endless-runner style game through London, from Canary Wharf over Tower Bridge to Hammersmith. The player swipes or uses arrow keys to dodge buses and cabs, collects Stay, Live and Work tokens that bring colour back to a grey city, and gathers a crew of people on the way to the Urban Living Festival. Similar in feel to Subway Surfers.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>html,body,#page{margin:0;height:100%;overflow:hidden;background:#1c1238}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="page"></div>
+<script type="module">
+import { mount } from "./js/game.js";
+const font = (f) => `url(fonts/${f}.woff2)`;
+mount(document.getElementById("page"), { fonts: [["Hammersmith One", "400", font("hammersmith-one-400")], ["Cabin", "600", font("cabin-600")], ["Cabin", "700", font("cabin-700")]], links: true });
+</script>
+</body>
+</html>
