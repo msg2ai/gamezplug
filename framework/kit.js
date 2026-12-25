@@ -213,7 +213,84 @@
       var x = p[i][0] - at[0], y = p[i][1] - at[1], z = p[i][2] - at[2];
       r = mMax(r, x * x + y * y + z * z);
     }
-    return { p: p, f: faces, c: colour, fc: o.colours || null, two: Boolean(o.twoSided), convex: Boolean(o.convex), at: at, r: mSqrt(r), layer: Number(o.layer) || 0, emissive: Boolean(o.emissive), smooth: Boolean(o.smooth) };
+    var m = { p: p, f: faces, c: colour, fc: o.colours || null, two: Boolean(o.twoSided), convex: Boolean(o.convex), at: at, r: mSqrt(r), layer: Number(o.layer) || 0, emissive: Boolean(o.emissive), smooth: Boolean(o.smooth), n: [] };
+    // The way each face looks, worked out here once, so a mesh that is kept and drawn again costs less.
+    for (i = 0; i < faces.length; i++) m.n.push(normalOf(m, faces[i]));
+    return m;
+  }
+  /** The way a face looks, one unit long; null when it is not a face (too few points, or points that are not there). */
+  function normalOf(m, idx) {
+    if (!idx || idx.length < 3) return null;
+    var a = m.p[idx[0]], b = m.p[idx[1]], c = m.p[idx[2]];
+    if (!a || !b || !c) return null;
+    var n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+    if (m.convex) {
+      var cx = 0, cy = 0, cz = 0;
+      for (var k = 0; k < idx.length; k++) {
+        var p = m.p[idx[k]];
+        if (!p) return null;
+        cx += p[0];
+        cy += p[1];
+        cz += p[2];
+      }
+      if (n[0] * (cx / idx.length - m.at[0]) + n[1] * (cy / idx.length - m.at[1]) + n[2] * (cz / idx.length - m.at[2]) < 0) n = [-n[0], -n[1], -n[2]];
+    }
+    return n;
+  }
+  /**
+   * Things that move together: children (a mesh, a sprite, a line, another group, or a list of them), placed around
+   * the group's own middle, and then moved as one by the group's x, y, z, yaw, pitch, roll and scale (a number above 0). The
+   * children are not changed, and render does the moving: build a model once, outside draw, and put it in as many
+   * groups as you like. layer is added to the layers of the children.
+   */
+  function group(children, o) {
+    o = o || {};
+    var cr = mCos(o.roll || 0), sr = mSin(o.roll || 0), cp = mCos(o.pitch || 0), sp = mSin(o.pitch || 0), cy = mCos(o.yaw || 0), sy = mSin(o.yaw || 0);
+    // The same turns in the same order as place(), as one: three rows of three.
+    return {
+      group: children,
+      to: {
+        r: [cr * cy + sr * sp * sy, cr * sp * sy - sr * cy, cp * sy, sr * cp, cr * cp, -sp, sr * sp * cy - cr * sy, sr * sy + cr * sp * cy, cp * cy],
+        s: o.scale === undefined ? 1 : mMax(0, Number(o.scale) || 0),
+        x: Number(o.x) || 0, y: Number(o.y) || 0, z: Number(o.z) || 0,
+      },
+      layer: Number(o.layer) || 0,
+    };
+  }
+  /** A direction turned by a group, and (untwist) turned back. */
+  function twist(r, x, y, z) {
+    return [r[0] * x + r[1] * y + r[2] * z, r[3] * x + r[4] * y + r[5] * z, r[6] * x + r[7] * y + r[8] * z];
+  }
+  function untwist(r, x, y, z) {
+    return [r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z, r[2] * x + r[5] * y + r[8] * z];
+  }
+  /** Three rows of three, one turn after another: b first, then a. */
+  function turns(a, b) {
+    var out = [];
+    for (var i = 0; i < 9; i += 3) for (var j = 0; j < 3; j++) out.push(a[i] * b[j] + a[i + 1] * b[j + 3] + a[i + 2] * b[j + 6]);
+    return out;
+  }
+  /** A point of a group's own space, in the world, and (within) a point of the world in the group's own space. */
+  function outside(g, p) {
+    var q = twist(g.r, p[0] * g.s, p[1] * g.s, p[2] * g.s);
+    return [q[0] + g.x, q[1] + g.y, q[2] + g.z];
+  }
+  function within(g, x, y, z) {
+    var q = untwist(g.r, x - g.x, y - g.y, z - g.z);
+    return [q[0] / g.s, q[1] / g.s, q[2] / g.s];
+  }
+  /** Calls see(thing, group or null, layer) for every mesh, sprite and line of a scene, however deep in lists and groups. */
+  function walk(x, g, layer, see) {
+    if (Array.isArray(x)) for (var i = 0; i < x.length; i++) walk(x[i], g, layer, see);
+    else if (x && x.group) {
+      var to = x.to;
+      if (g) {
+        var at = outside(g, [to.x, to.y, to.z]);
+        to = { r: turns(g.r, to.r), s: g.s * to.s, x: at[0], y: at[1], z: at[2] };
+      }
+      // Shrunk to nothing: there is nothing to see.
+      if (to.s > 0) walk(x.group, to, layer + x.layer, see);
+    } else if (x && ((x.p && x.f) || x.sprite || x.line)) see(x, g, layer + (x.layer || 0));
   }
   /**
    * A flat thing at a point in the world that always faces the camera, scaled by its distance and sorted in among the
@@ -329,22 +406,25 @@
   for (var bi = 0; bi < 24; bi++) BLOB.push([mCos((bi * Math.PI) / 6), mSin((bi * Math.PI) / 6), bi < 12 ? 1.6 : 1.2]);
   var BLOB_F = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]];
   /**
-   * A dark blob on the ground under a thing: shadow(mesh, o), a little wider than the mesh and fainter the higher it is, or
+   * A dark blob on the ground under a thing: shadow(mesh, o), a little wider than the mesh (or the group) and fainter the higher it is, or
    * shadow(x, y, z, r, o) at height y. Options: ground (the ground's height under a mesh, 0), strength (0 to 1, 0.45),
    * colour (a hex colour, black) and layer (-0.5: over a floor on layer -1, under everything on layer 0).
    */
   function shadow(m, y, z, r, o) {
     var x = m, rx = Number(r) || 0, rz = rx, fade = 1;
-    if (m && m.p) {
+    if (m && typeof m === "object") {
       o = y || {};
       y = Number(o.ground) || 0;
       var x1 = Infinity, x2 = -Infinity, z1 = Infinity, z2 = -Infinity, low = Infinity;
-      for (var i = 0; i < m.p.length; i++) {
-        var p = m.p[i];
-        x1 = mMin(x1, p[0]); x2 = mMax(x2, p[0]);
-        z1 = mMin(z1, p[2]); z2 = mMax(z2, p[2]);
-        low = mMin(low, p[1]);
-      }
+      walk(m, null, 0, function (part, g) {
+        for (var i = 0; part.p && i < part.p.length; i++) {
+          var p = g ? outside(g, part.p[i]) : part.p[i];
+          x1 = mMin(x1, p[0]); x2 = mMax(x2, p[0]);
+          z1 = mMin(z1, p[2]); z2 = mMax(z2, p[2]);
+          low = mMin(low, p[1]);
+        }
+      });
+      if (x1 > x2) return [];
       x = (x1 + x2) / 2;
       z = (z1 + z2) / 2;
       rx = (x2 - x1) / 2;
@@ -376,31 +456,36 @@
   }
 
   /**
-   * A camera at x, y, z, turned by yaw (to the right) and pitch (up), with a field of view in degrees, looking at a
-   * board of width by height. near and far bound what it sees. horizon is how far down the board the point straight
+   * A camera at x, y, z, turned by yaw (to the right), pitch (up) and roll (it leans the way a mesh with that roll
+   * does: above 0 to the left, below 0 to the right), with a field of view in degrees, looking at a board of width by height. near and far bound what it sees. horizon is how far down the board the point straight
    * ahead is (half the height unless given).
    */
   function camera(o) {
     o = o || {};
     var height = Number(o.height) || 320;
     return {
-      x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw: o.yaw || 0, pitch: o.pitch || 0,
+      x: o.x || 0, y: o.y || 0, z: o.z || 0, yaw: o.yaw || 0, pitch: o.pitch || 0, roll: o.roll || 0,
       fov: clamp(Number(o.fov) || 70, 20, 140), near: mMax(0.01, Number(o.near) || 0.1), far: Number(o.far) || 100,
       width: Number(o.width) || 240, height: height, horizon: o.horizon === undefined ? height / 2 : Number(o.horizon) || 0,
     };
   }
   function viewOf(cam) {
-    return { cy: mCos(cam.yaw), sy: mSin(cam.yaw), cp: mCos(cam.pitch), sp: mSin(cam.pitch), f: cam.height / 2 / Math.tan((cam.fov * Math.PI) / 360), h: cam.horizon === undefined ? cam.height / 2 : cam.horizon };
+    return { cy: mCos(cam.yaw), sy: mSin(cam.yaw), cp: mCos(cam.pitch), sp: mSin(cam.pitch), roll: Boolean(cam.roll), cr: mCos(cam.roll || 0), sr: mSin(cam.roll || 0), f: cam.height / 2 / Math.tan((cam.fov * Math.PI) / 360), h: cam.horizon === undefined ? cam.height / 2 : cam.horizon };
   }
   function toView(cam, v, p) {
     var x = p[0] - cam.x, y = p[1] - cam.y, z = p[2] - cam.z;
     var x1 = x * v.cy - z * v.sy;
     var z1 = x * v.sy + z * v.cy;
+    if (v.roll) return leant(v, x1, y * v.cp - z1 * v.sp, y * v.sp + z1 * v.cp);
     return [x1, y * v.cp - z1 * v.sp, y * v.sp + z1 * v.cp];
+  }
+  function leant(v, x, y, z) {
+    return [x * v.cr + y * v.sr, y * v.cr - x * v.sr, z];
   }
   function rot(v, n) {
     var x1 = n[0] * v.cy - n[2] * v.sy;
     var z1 = n[0] * v.sy + n[2] * v.cy;
+    if (v.roll) return leant(v, x1, n[1] * v.cp - z1 * v.sp, n[1] * v.sp + z1 * v.cp);
     return [x1, n[1] * v.cp - z1 * v.sp, n[1] * v.sp + z1 * v.cp];
   }
   /** Where a point in the world lands on the board: [x, y, depth], or null when it is behind the camera. */
@@ -413,10 +498,172 @@
   function r1(n) {
     return mRound(n * 10) / 10;
   }
+  // Camera moves. Each returns a new camera and leaves the one it is given alone, so a game can keep its camera in the
+  // state and move it in step.
+  /** The camera, turned to look at a point. */
+  function lookAt(cam, x, y, z) {
+    var dx = (Number(x) || 0) - cam.x, dy = (Number(y) || 0) - cam.y, dz = (Number(z) || 0) - cam.z;
+    var flat = mSqrt(dx * dx + dz * dz);
+    // Straight up or down it keeps the way it was turned; on the spot itself it does not turn at all.
+    return camera(extend({ yaw: flat > 1e-9 ? Math.atan2(dx, dz) : cam.yaw, pitch: flat > 1e-9 || dy ? Math.atan2(dy, flat) : cam.pitch }, cam));
+  }
+  /**
+   * The camera behind a target { x, y, z, yaw }, looking at it: distance behind it (6), height above it (3), lag 0 to 1 (0): how much of
+   * the way there is left to go, so 0.9 trails gently when this is called once every step. A target with no yaw is
+   * followed from the side the camera is on.
+   */
+  function follow(cam, target, o) {
+    o = o || {};
+    var yaw = target.yaw === undefined ? cam.yaw : Number(target.yaw) || 0;
+    var far = o.distance === undefined ? 6 : Number(o.distance) || 0;
+    var go = 1 - clamp(Number(o.lag) || 0, 0, 1);
+    var x = Number(target.x) || 0, y = Number(target.y) || 0, z = Number(target.z) || 0;
+    return lookAt(extend({
+      x: lerp(cam.x, x - mSin(yaw) * far, go),
+      y: lerp(cam.y, y + (o.height === undefined ? 3 : Number(o.height) || 0), go),
+      z: lerp(cam.z, z - mCos(yaw) * far, go),
+    }, cam), x, y, z);
+  }
+  /** The camera at a distance from a target { x, y, z }, turned by yaw and pitch (below 0 looks down on it), with the target straight ahead. */
+  function orbit(cam, target, yaw, pitch, distance) {
+    yaw = Number(yaw) || 0;
+    pitch = Number(pitch) || 0;
+    var far = distance === undefined ? 6 : Number(distance) || 0, flat = mCos(pitch) * far;
+    return camera(extend({
+      x: (Number(target.x) || 0) - mSin(yaw) * flat, y: (Number(target.y) || 0) - mSin(pitch) * far, z: (Number(target.z) || 0) - mCos(yaw) * flat,
+      yaw: yaw, pitch: pitch,
+    }, cam));
+  }
+
+  // Taps. ray and ground give what kit.three.ray and kit.three.ground give, from a camera in place of a view.
+  /**
+   * The camera's line through a spot on the board (a tap): [x, y, z, dx, dy, dz], where it starts (the camera) and the
+   * way it goes (one unit long). The other way round from project.
+   */
+  function ray3(cam, px, py) {
+    var v = viewOf(cam);
+    var a = ((Number(px) || 0) - cam.width / 2) / v.f, b = (v.h - (Number(py) || 0)) / v.f;
+    var x = a * v.cr - b * v.sr, y = a * v.sr + b * v.cr;
+    var z = v.cp - y * v.sp;
+    var d = norm([x * v.cy + z * v.sy, y * v.cp + v.sp, z * v.cy - x * v.sy]);
+    return [cam.x, cam.y, cam.z, d[0], d[1], d[2]];
+  }
+  /** Where a ray meets the ground at height y: [x, z], or null when it never does. */
+  function ground3(ray, y) {
+    if (!ray) return null;
+    var t = ((Number(y) || 0) - ray[1]) / ray[4];
+    if (!isFinite(t) || t <= 0) return null;
+    return [ray[0] + ray[3] * t, ray[2] + ray[5] * t];
+  }
+  /**
+   * What a ray meets first in a list of meshes and groups: { index (its place in the list), mesh (the very mesh, which
+   * may be inside a group), distance, x, y, z (where it was met) }, or null. It meets the faces render would show: the
+   * back of a face is passed through, unless the mesh is twoSided. Sprites and lines are passed over.
+   */
+  function hit3(ray, things) {
+    if (!ray) return null;
+    var best = null, near = Infinity;
+    var list = Array.isArray(things) ? things : [things];
+    function look(index, m, g) {
+      if (!m.f) return;
+      // The ray in the mesh's own space, so its points need no moving. A length there is g.s times as long outside.
+      var s = g ? g.s : 1;
+      var e = g ? within(g, ray[0], ray[1], ray[2]) : ray;
+      var d = g ? untwist(g.r, ray[3], ray[4], ray[5]) : [ray[3], ray[4], ray[5]];
+      if (m.r !== undefined) {
+        var bx = m.at[0] - e[0], by = m.at[1] - e[1], bz = m.at[2] - e[2];
+        var along = bx * d[0] + by * d[1] + bz * d[2];
+        if (along < -m.r || (along - m.r) * s > near || bx * bx + by * by + bz * bz - along * along > m.r * m.r * 1.000001 + 1e-12) return;
+      }
+      for (var i = 0; i < m.f.length; i++) {
+        var idx = m.f[i], n = m.n ? m.n[i] : normalOf(m, idx);
+        if (!n) continue;
+        var slope = n[0] * d[0] + n[1] * d[1] + n[2] * d[2];
+        if (mAbs(slope) < 1e-9 || (slope > 0 && !m.two)) continue;
+        var a = m.p[idx[0]];
+        var t = (n[0] * (a[0] - e[0]) + n[1] * (a[1] - e[1]) + n[2] * (a[2] - e[2])) / slope;
+        if (!(t > 0) || !(t * s < near)) continue;
+        // Inside the face: on the same side of every edge.
+        var x = e[0] + d[0] * t, y = e[1] + d[1] * t, z = e[2] + d[2] * t, more = false, less = false;
+        for (var k = 0; k < idx.length; k++) {
+          var p = m.p[idx[k]], q = m.p[idx[(k + 1) % idx.length]];
+          if (!p || !q) continue;
+          var ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = x - p[0], wy = y - p[1], wz = z - p[2];
+          var side = n[0] * (uy * wz - uz * wy) + n[1] * (uz * wx - ux * wz) + n[2] * (ux * wy - uy * wx);
+          if (side > 1e-9) more = true;
+          else if (side < -1e-9) less = true;
+        }
+        if (more && less) continue;
+        near = t * s;
+        best = { index: index, mesh: m, distance: near, x: ray[0] + ray[3] * near, y: ray[1] + ray[4] * near, z: ray[2] + ray[5] * near };
+      }
+    }
+    list.forEach(function (thing, index) {
+      walk(thing, null, 0, function (m, g) {
+        look(index, m, g);
+      });
+    });
+    return best;
+  }
+
+  /**
+   * Whether two things overlap: boxes { x, y, z, w, h, d } and balls { x, y, z, r }, each centred on x, y, z as meshes are, and
+   * not turned. As with kit.overlap, boxes that only touch do not overlap.
+   */
+  function overlap3(a, b) {
+    if (a.r !== undefined && b.r === undefined) return overlap3(b, a);
+    var x = mAbs(a.x - b.x), y = mAbs(a.y - b.y), z = mAbs(a.z - b.z);
+    if (b.r === undefined) return x < (a.w + b.w) / 2 && y < (a.h + b.h) / 2 && z < (a.d + b.d) / 2;
+    var r = b.r;
+    if (a.r !== undefined) r += a.r;
+    else {
+      x = mMax(0, x - a.w / 2);
+      y = mMax(0, y - a.h / 2);
+      z = mMax(0, z - a.d / 2);
+    }
+    return x * x + y * y + z * z <= r * r;
+  }
+  /**
+   * A body: a box with a speed, centred on x, y, z, in the manner of kit.physics.body (y goes up here, so a jump is a
+   * vy above 0). Speeds are in units a second. Options: gravity (a second, squared, pulling down), maxFall, bounce (0 to 1).
+   */
+  function body3(x, y, z, w, h, d, o) {
+    o = o || {};
+    return { x: x, y: y, z: z, w: w, h: h, d: d, vx: 0, vy: 0, vz: 0, gravity: Number(o.gravity) || 0, maxFall: Number(o.maxFall) || 0, bounce: clamp(Number(o.bounce) || 0, 0, 1), on: { down: false } };
+  }
+  /**
+   * One step (1/60 s) of a body: gravity, movement, and landing on the ground. ground is its height: a number, a function
+   * (x, z) that returns the height there (or null for a hole), or left out for none. Sets body.on.down.
+   */
+  function step3(b, ground) {
+    var stood = b.on && b.on.down;
+    b.vy -= b.gravity / 60;
+    if (b.maxFall && b.vy < -b.maxFall) b.vy = -b.maxFall;
+    b.x += b.vx / 60;
+    b.y += b.vy / 60;
+    b.z += b.vz / 60;
+    b.on = { down: false };
+    var floor = typeof ground === "function" ? ground(b.x, b.z) : ground;
+    if (typeof floor !== "number" || !isFinite(floor)) return b;
+    var gap = b.y - b.h / 2 - floor;
+    // A body that walks down a slope (of 45 degrees at most) stays on it, and does not hop.
+    var slope = stood && b.vy <= 0 ? mSqrt(b.vx * b.vx + b.vz * b.vz) / 60 : 0;
+    if (gap > slope) return b;
+    b.y = floor + b.h / 2;
+    if (b.vy <= 0) {
+      b.on.down = true;
+      // A bounce too small to see ends, so the body comes to rest.
+      b.vy = -b.vy * b.bounce;
+      if (b.vy < b.gravity / 20) b.vy = 0;
+    }
+    return b;
+  }
   /**
    * The backdrop of a camera, as one or two "grad" shapes to paint before the scene: from sky down to horizon,
    * and the ground from horizon down to ground (the horizon's colour unless given). It follows the camera's pitch. Any
    * colour will do, a theme colour too (it is not called top, a word the checker keeps out of games); the horizon in the colour of the fog hides where the scene ends.
+   * A "grad" cannot lean, so with a camera that rolls the backdrop is up to 48 narrow "poly" bands instead, and hex
+   * colours fade as they do in a "grad"; theme colours change halfway, in one go.
    */
   function sky(cam, o) {
     o = o || {};
@@ -426,6 +673,28 @@
     var y = v.cp > 0.01 ? v.h + (v.f * v.sp) / v.cp : v.sp > 0 ? Infinity : -Infinity;
     y = r1(clamp(y, -50 * H, 50 * H));
     var out = [];
+    if (v.roll) {
+      // Heights below are measured down from the point straight ahead, which is what the camera leans about.
+      var reach = mSqrt((W * W) / 4 + mMax(v.h * v.h, (H - v.h) * (H - v.h))) + 1;
+      // One fade, from height `from` to `to`, painted from `first` to `last`: its end colours carry on past its ends.
+      var fade = function (from, to, first, last, a, b) {
+        for (var i = 0; i < 24; i++) {
+          // Each band runs one unit on under the next, so no gap shows between the two.
+          var y1 = mMax(i ? from + ((to - from) * i) / 24 : first, -reach);
+          var y2 = mMin(i < 23 ? from + ((to - from) * (i + 1)) / 24 + 1 : last, reach);
+          if (y2 <= y1) continue;
+          var band = ["poly", mix(a, b, (i + 0.5) / 24)];
+          [[-reach, y1], [reach, y1], [reach, y2], [-reach, y2]].forEach(function (p) {
+            band.push(r1(W / 2 + p[0] * v.cr - p[1] * v.sr), r1(v.h + p[0] * v.sr + p[1] * v.cr));
+          });
+          out.push(band);
+        }
+      };
+      var at = y - v.h;
+      fade(mMin(-v.h, at - mMax(1, v.h)), at, -reach, at + 1, high, low);
+      fade(at, mMax(H - v.h, at + mMax(1, H - v.h)), at, reach, low, ground);
+      return out;
+    }
     // The whole fade is as tall as the sky (or the ground) is when the camera looks straight ahead.
     if (y > 0) {
       var from = r1(mMin(0, y - mMax(1, v.h)));
@@ -447,13 +716,22 @@
       (q[1] * f - q[2] * up) / mSqrt(f * f + up * up) > r ||
       (-q[1] * f - q[2] * down) / mSqrt(f * f + down * down) > r;
   }
+  /** A group's points as the camera sees them. */
+  function pointsFrom(from, s, points) {
+    var r = from.r, x0 = from.at[0], y0 = from.at[1], z0 = from.at[2], out = [];
+    for (var i = 0; i < points.length; i++) {
+      var x = points[i][0] * s, y = points[i][1] * s, z = points[i][2] * s;
+      out.push([r[0] * x + r[1] * y + r[2] * z + x0, r[3] * x + r[4] * y + r[5] * z + y0, r[6] * x + r[7] * y + r[8] * z + z0]);
+    }
+    return out;
+  }
   /** Whether a box on the board is wholly off it. */
   function boxOut(cam, x1, y1, x2, y2) {
     return x2 < 0 || y2 < 0 || x1 > cam.width || y1 > cam.height;
   }
 
   /**
-   * What the camera sees of the meshes, sprites and lines, as shapes from far to near ("poly" for faces; "circle",
+   * What the camera sees of the meshes, sprites, lines and groups, as shapes from far to near ("poly" for faces; "circle",
    * "glow", "text", "image" and "line" for the rest). Options: light ([x, y, z], the way light comes from), ambient (0 to
    * 1, how bright a face in shadow is), lamps (a list of kit.d3.lamp: the 4 nearest the camera light the faces), fog (a hex colour things fade into), fogStart and fogEnd (distances), maxFaces.
    * Shading and fog work on hex colours; a theme colour name is painted as it is. stats: an object to add this render's
@@ -479,11 +757,31 @@
       lamps.length = D3_MAX_LAMPS;
     }
     var faces = [];
-    var list = [];
-    (Array.isArray(meshes) ? meshes : [meshes]).forEach(function add(m) {
-      if (Array.isArray(m)) return m.forEach(add);
-      if (m && ((m.p && m.f) || m.sprite || m.line)) list.push(m);
+    // Every thing in the scene, with the group it is in (null for none) and its layer.
+    var list = [], groups = [], layers = [], layer = 0;
+    walk(meshes, null, 0, function (m, g, l) {
+      list.push(m);
+      groups.push(g);
+      layers.push(l);
     });
+    // The camera, the light and the lamps as they are seen from inside a group: its meshes then need no moving into the
+    // world first. Worked out again only when the group changes.
+    var seenBy = null, seen = null;
+    function inside3(g) {
+      if (g === seenBy) return seen;
+      seenBy = g;
+      var x = rot(v, [g.r[0], g.r[3], g.r[6]]), y = rot(v, [g.r[1], g.r[4], g.r[7]]), z = rot(v, [g.r[2], g.r[5], g.r[8]]);
+      seen = {
+        r: [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]],
+        at: toView(cam, v, [g.x, g.y, g.z]),
+        light: untwist(g.r, light[0], light[1], light[2]),
+        lamps: lamps.map(function (l) {
+          var p = within(g, l.x, l.y, l.z);
+          return { x: p[0], y: p[1], z: p[2], r: l.r, g: l.g, b: l.b, reach: l.reach / g.s };
+        }),
+      };
+      return seen;
+    }
     var asked = 0, culled = 0;
     for (var li = 0; li < list.length; li++) asked += list[li].f ? list[li].f.length : 1;
     function fogged(col, depth) {
@@ -494,7 +792,7 @@
       return rgb(solid) ? mix(solid, o.fog, (depth - fogStart) / (fogEnd - fogStart)) + alpha : col;
     }
     /** Adds to `sum` the light the lamps give a face: its points, and its normal towards the side that is seen. */
-    function lampLight(sum, m, idx, nx, ny, nz) {
+    function lampLight(sum, lamps, m, idx, nx, ny, nz) {
       var x = 0, y = 0, z = 0, i, n = idx.length, wide = 0;
       for (i = 0; i < n; i++) {
         x += m.p[idx[i]][0] / n;
@@ -520,42 +818,42 @@
         sum[2] += L.b * hit;
       }
     }
-    function put(m, depth, shape) {
+    function put(depth, shape) {
       // Depths that differ only by rounding count as equal, so things in one plane keep the order they were given in.
-      faces.push({ l: m.layer || 0, d: mRound(depth * 1e6), s: shape });
+      faces.push({ l: layer, d: mRound(depth * 1e6), s: shape });
     }
-    function addSprite(m) {
-      var q = toView(cam, v, m.at);
+    function addSprite(m, g) {
+      var q = toView(cam, v, g ? outside(g, m.at) : m.at);
       if (!(q[2] >= cam.near && q[2] <= cam.far)) return false;
       var w = m.sprite;
-      var k = m.px ? 1 : v.f / q[2];
+      var k = m.px ? 1 : g ? (v.f * g.s) / q[2] : v.f / q[2];
       var x = cam.width / 2 + (q[0] * v.f) / q[2], y = v.h - (q[1] * v.f) / q[2];
       if (w.image !== undefined) {
         var iw = (Number(w.w) || 1) * k, ih = (Number(w.h) || Number(w.w) || 1) * k;
         if (boxOut(cam, x - iw / 2, y - ih / 2, x + iw / 2, y + ih / 2)) return false;
         var pic = ["image", w.image, r1(x - iw / 2), r1(y - ih / 2), r1(iw), r1(ih), w.opacity === undefined ? 1 : w.opacity];
         if (w.sw !== undefined) pic.push(w.sx || 0, w.sy || 0, w.sw, w.sh);
-        put(m, q[2], pic);
+        put(q[2], pic);
       } else if (w.text !== undefined) {
         var size = (Number(w.size) || 1) * k, long = String(w.text).length * size;
         // The runtime paints no text smaller than 4, so smaller text would stop shrinking: it is left out instead.
         if (size < 4 || boxOut(cam, x - long, y - size, x + long, y + size)) return false;
-        put(m, q[2], ["text", r1(x), r1(y), String(w.text), fogged(w.colour || "fg", q[2]), r1(size), w.align || "center"]);
+        put(q[2], ["text", r1(x), r1(y), String(w.text), fogged(w.colour || "fg", q[2]), r1(size), w.align || "center"]);
       } else if (w.glow !== undefined) {
         var gr = (Number(w.glow) || 0) * k;
         // Fog takes a light's strength, not its colour.
         var gs = (w.strength === undefined ? 1 : clamp(Number(w.strength) || 0, 0, 1)) * (o.fog && fogEnd > fogStart ? 1 - clamp((q[2] - fogStart) / (fogEnd - fogStart), 0, 1) : 1);
         if (!(gr > 0) || !(gs > 0) || boxOut(cam, x - gr, y - gr, x + gr, y + gr)) return false;
-        put(m, q[2], ["glow", r1(x), r1(y), mMax(0.1, r1(gr)), w.colour || "fg", mRound(gs * 100) / 100]);
+        put(q[2], ["glow", r1(x), r1(y), mMax(0.1, r1(gr)), w.colour || "fg", mRound(gs * 100) / 100]);
       } else {
         var r = (Number(w.circle) || 0) * k;
         if (!(r > 0) || boxOut(cam, x - r, y - r, x + r, y + r)) return false;
-        put(m, q[2], ["circle", r1(x), r1(y), mMax(0.1, r1(r)), fogged(w.colour || "fg", q[2])]);
+        put(q[2], ["circle", r1(x), r1(y), mMax(0.1, r1(r)), fogged(w.colour || "fg", q[2])]);
       }
       return true;
     }
-    function addLine(m) {
-      var a = toView(cam, v, m.line[0]), b = toView(cam, v, m.line[1]);
+    function addLine(m, g) {
+      var a = toView(cam, v, g ? outside(g, m.line[0]) : m.line[0]), b = toView(cam, v, g ? outside(g, m.line[1]) : m.line[1]);
       if ((a[2] < cam.near && b[2] < cam.near) || mMin(a[2], b[2]) > cam.far) return false;
       var cut = function (from, to) {
         var t = (cam.near - from[2]) / (to[2] - from[2]);
@@ -564,48 +862,39 @@
       if (a[2] < cam.near) a = cut(a, b);
       else if (b[2] < cam.near) b = cut(b, a);
       var depth = (a[2] + b[2]) / 2;
-      var w = m.px ? m.w : (m.w * v.f) / depth;
+      var w = m.px ? m.w : ((g ? m.w * g.s : m.w) * v.f) / depth;
       var x1 = cam.width / 2 + (a[0] * v.f) / a[2], y1 = v.h - (a[1] * v.f) / a[2];
       var x2 = cam.width / 2 + (b[0] * v.f) / b[2], y2 = v.h - (b[1] * v.f) / b[2];
       if (boxOut(cam, mMin(x1, x2) - w / 2, mMin(y1, y2) - w / 2, mMax(x1, x2) + w / 2, mMax(y1, y2) + w / 2)) return false;
-      put(m, depth, ["line", r1(x1), r1(y1), r1(x2), r1(y2), fogged(m.c, depth), mMax(0.1, r1(w))]);
+      put(depth, ["line", r1(x1), r1(y1), r1(x2), r1(y2), fogged(m.c, depth), mMax(0.1, r1(w))]);
       return true;
     }
     for (var mi = 0; mi < list.length && faces.length < max; mi++) {
-      var m = list[mi];
+      var m = list[mi], g = groups[mi];
+      layer = layers[mi];
       if (!m.f) {
-        if (!(m.sprite ? addSprite(m) : addLine(m))) culled++;
+        if (!(m.sprite ? addSprite(m, g) : addLine(m, g))) culled++;
         continue;
       }
-      if (m.r !== undefined && ballOut(cam, v, toView(cam, v, m.at), m.r)) {
+      if (m.r !== undefined && ballOut(cam, v, toView(cam, v, g ? outside(g, m.at) : m.at), g ? m.r * g.s : m.r)) {
         culled += m.f.length;
         continue;
       }
-      var vp = m.p.map(function (p) {
+      var from = g ? inside3(g) : null, sun = g ? from.light : light, near = g ? from.lamps : lamps;
+      var vp = g ? pointsFrom(from, g.s, m.p) : m.p.map(function (p) {
         return toView(cam, v, p);
       });
       for (var fi = 0; fi < m.f.length && faces.length < max; fi++) {
         var idx = m.f[fi];
-        if (!idx || idx.length < 3) continue;
-        var a = m.p[idx[0]], b = m.p[idx[1]], c = m.p[idx[2]];
-        if (!a || !b || !c) continue;
-        var n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
-        if (m.convex) {
-          var cx = 0, cy = 0, cz = 0;
-          for (var k = 0; k < idx.length; k++) {
-            cx += m.p[idx[k]][0];
-            cy += m.p[idx[k]][1];
-            cz += m.p[idx[k]][2];
-          }
-          if (n[0] * (cx / idx.length - m.at[0]) + n[1] * (cy / idx.length - m.at[1]) + n[2] * (cz / idx.length - m.at[2]) < 0) n = [-n[0], -n[1], -n[2]];
-        }
+        var n = m.n ? m.n[fi] : normalOf(m, idx);
+        if (!n) continue;
         var va = vp[idx[0]];
-        var nv = rot(v, n);
+        var nv = g ? twist(from.r, n[0], n[1], n[2]) : rot(v, n);
         var facing = nv[0] * va[0] + nv[1] * va[1] + nv[2] * va[2] < 0;
         if (!facing && !m.two) continue;
         // Clip the face to what is in front of the near plane.
         var poly = [];
-        for (k = 0; k < idx.length; k++) {
+        for (var k = 0; k < idx.length; k++) {
           var p = vp[idx[k]], q = vp[idx[(k + 1) % idx.length]];
           if (!p || !q) continue;
           if (p[2] >= cam.near) poly.push(p);
@@ -653,18 +942,18 @@
         if (rc) {
           if (!m.emissive) {
             var side = m.two && !facing ? -1 : 1;
-            var lit = (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) * side;
+            var lit = (n[0] * sun[0] + n[1] * sun[1] + n[2] * sun[2]) * side;
             var shade = amb + (1 - amb) * (m.smooth ? ((lit + 1) * (lit + 1)) / 4 : mMax(0, lit));
             if (lamps.length) {
               var sum = [shade, shade, shade];
-              lampLight(sum, m, idx, n[0] * side, n[1] * side, n[2] * side);
+              lampLight(sum, near, m, idx, n[0] * side, n[1] * side, n[2] * side);
               col = hex(rc[0] * sum[0], rc[1] * sum[1], rc[2] * sum[2]);
             } else col = hex(rc[0] * shade, rc[1] * shade, rc[2] * shade);
           }
           if (o.fog && fogEnd > fogStart) col = mix(col, o.fog, (depth - fogStart) / (fogEnd - fogStart));
         }
         if (alpha) col += alpha;
-        put(m, depth, ["poly", col].concat(flat));
+        put(depth, ["poly", col].concat(flat));
       }
     }
     faces.sort(function (x, y) {
@@ -696,6 +985,16 @@
     sky: sky,
     shadow: shadow,
     lamp: lamp3,
+    group: group,
+    lookAt: lookAt,
+    follow: follow,
+    orbit: orbit,
+    ray: ray3,
+    hit: hit3,
+    ground: ground3,
+    overlap: overlap3,
+    body: body3,
+    step: step3,
     tint: tint,
     mix: mix,
     maxFaces: D3_MAX_FACES,
@@ -3441,7 +3740,7 @@
   }
 
   var kit = {
-    version: 2.7,
+    version: 2.8,
     days: days,
     words: wordSet,
     part: dataPart,
