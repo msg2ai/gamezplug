@@ -14,7 +14,7 @@ const ID = /^[a-z][a-z0-9-]{1,39}$/;
  */
 export const PAGE_GAMES = {
   "canyon-glide-2": "800cb608db7b200dfcd5db03b8a38f7d34ff30843155235de1ffd16eb5bbb7ef",
-  "lanyard-rush-2": "0f79c58cb73f62f993b3e248d75bc3e07942fc3182ab0dfbcf412c409f2f97c9",
+  "lanyard-rush-2": "c2d06130f8474ddee45b2a3289097e21513e98248c54cf29b3d1d7b65305839e",
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

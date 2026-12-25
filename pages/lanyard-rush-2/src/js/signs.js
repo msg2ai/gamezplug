@@ -1,13 +1,24 @@
 // Whose ride it is: a name, colours and sponsors, from the host or the ride's own, drawn on canvases for the signs.
 import * as THREE from "three";
 const HEX = /^#[0-9a-f]{6}$/i, PIC = /^[a-z0-9-]{1,32}$/, word = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-export const OWN = { name: "Lanyard Rush", tagline: "The conference coaster", a1: "#ff6a2b", a2: "#1fc8ff", ink: "#1b1300", bg: "#141a2e", fg: "#fff6e4", sponsors: [{ name: "Example Systems" }, { name: "Villa Azul" }, { name: "Harbor Lane Arcade" }, { name: "Juniper Coffee" }, { name: "Tidewater Bank" }] };
+const disc = (x, r, c, px = 0, py = 0) => { x.fillStyle = c; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }, shape = (x, c, ...p) => { x.fillStyle = c; x.beginPath(); for (let i = 0; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.closePath(); x.fill(); };
+/** The ride's own boards: invented sponsors, marked as samples, until a host brings real ones. `art` draws in a circle of 100. */
+const SAMPLES = [
+  { name: "Nimbora Cloud", line: "Your files, floating", bg: "#2438c8", fg: "#ffffff", ac: "#8fe3ff", art: (x) => { disc(x, 44, "#ffffff", -38, 16); disc(x, 56, "#ffffff", 8, -8); disc(x, 38, "#ffffff", 54, 22); x.fillRect(-40, 16, 96, 44); shape(x, "#2438c8", 8, -34, 36, 0, 18, 0, 18, 34, -2, 34, -2, 0, -20, 0); } },
+  { name: "Oatlark Coffee", line: "Strong enough for day three", bg: "#fff0d2", fg: "#4a2412", ac: "#d9541e", art: (x) => { x.lineWidth = 13; x.strokeStyle = "#4a2412"; x.beginPath(); x.arc(52, 18, 24, -1.5, 1.5); x.stroke(); shape(x, "#4a2412", -62, -18, 54, -18, 42, 66, -48, 66); x.lineWidth = 9; x.lineCap = "round"; x.strokeStyle = "#d9541e"; for (const q of [-34, -4, 26]) { x.beginPath(); x.moveTo(q, -36); x.bezierCurveTo(q - 16, -52, q + 16, -66, q, -84); x.stroke(); } } },
+  { name: "Bramblejet Air", line: "Nonstop to lunch", bg: "#c81e5a", fg: "#ffffff", ac: "#ffd23d", art: (x) => { x.rotate(-0.5); shape(x, "#ffffff", -84, -10, 60, -14, 88, 0, 60, 14, -84, 10); shape(x, "#ffd23d", 14, 0, -34, 74, -58, 74, -26, 0, -58, -74, -34, -74); shape(x, "#ffffff", -62, 0, -90, 34, -104, 34, -90, 0, -104, -34, -90, -34); } },
+  { name: "Quillfin Pens", line: "Write underwater", bg: "#0b7a75", fg: "#ffffff", ac: "#ffe27a", art: (x) => { x.fillStyle = "#ffe27a"; x.beginPath(); x.ellipse(-6, 0, 62, 38, 0, 0, 7); x.fill(); shape(x, "#ffe27a", 44, 0, 92, -40, 92, 40); shape(x, "#0a3d3c", -96, 0, -58, -20, -58, 20); disc(x, 8, "#0a3d3c", -36, -10); shape(x, "#ffffff", -4, -34, 34, -68, 34, -26); } },
+  { name: "Zapplewick Chargers", line: "Full by the keynote", bg: "#16182c", fg: "#ffffff", ac: "#c6ff3d", art: (x) => { x.lineWidth = 14; x.strokeStyle = "#ffffff"; x.strokeRect(-46, -66, 92, 140); x.fillStyle = "#ffffff"; x.fillRect(-20, -90, 40, 18); shape(x, "#c6ff3d", 14, -50, -32, 12, -4, 12, -14, 58, 32, -8, 4, -8); } },
+  { name: "Pondermint Gum", line: "Chew on it", bg: "#8df0c4", fg: "#0c3b34", ac: "#f0407e", art: (x) => { disc(x, 62, "#f0407e", 8, -8); disc(x, 16, "#ffc4da", -16, -32); disc(x, 13, "#0c3b34", -56, 52); disc(x, 8, "#0c3b34", -78, 76); x.fillStyle = "#ffffff"; x.font = `84px ${DISPLAY}`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("?", 12, -2); } },
+  { name: "Your brand here", line: "This board is free", bg: "#ff6a2b", fg: "#ffffff", ac: "#1b1300", art: (x) => { x.lineWidth = 9; x.strokeStyle = "#ffffff"; x.setLineDash([20, 14]); x.strokeRect(-70, -70, 140, 140); x.setLineDash([]); x.fillStyle = "#ffffff"; x.fillRect(-9, -40, 18, 80); x.fillRect(-40, -9, 80, 18); } },
+];
+export const OWN = { name: "Lanyard Rush", tagline: "The conference coaster", a1: "#ff6a2b", a2: "#1fc8ff", ink: "#1b1300", bg: "#141a2e", fg: "#fff6e4", sponsors: SAMPLES };
 /** The brand a host handed over (framework/README.md, "Whose game it is"), checked, with its pictures' addresses. */
 export function brandOf(b, pictures) {
   const o = { ...OWN, own: true }; if (!b || typeof b !== "object") return o;
   const pic = (v) => (typeof v === "string" && PIC.test(v) && typeof pictures?.[v] === "string" && /^data:image\//.test(pictures[v]) ? pictures[v] : null), k = b.colours || {};
   if (word(b.name, 60)) { o.name = word(b.name, 60); o.tagline = word(b.tagline, 60); o.own = false; } for (const c of ["a1", "a2", "ink", "bg", "fg"]) if (HEX.test(String(k[c]))) o[c] = k[c];
-  o.logo = pic(b.logo); const s = Array.isArray(b.sponsors) ? b.sponsors.slice(0, 12).filter((x) => word(x?.name, 40)).map((x) => ({ name: word(x.name, 40), logo: pic(x.logo) })) : []; if (s.length) o.sponsors = s; return o;
+  o.logo = pic(b.logo); const s = Array.isArray(b.sponsors) ? b.sponsors.slice(0, 12).filter((x) => word(x?.name, 40)).map((x) => ({ name: word(x.name, 40), logo: pic(x.logo) })) : []; if (s.length) o.sponsors = s; else if (!o.own) o.sponsors = [o.name, o.tagline].filter(Boolean).map((name) => ({ name, logo: o.logo && name === o.name ? o.logo : null })); return o;
 }
 const DISPLAY = '"Dela Gothic One","Arial Black",sans-serif', BODY = 'Figtree,"Helvetica Neue",Arial,sans-serif';
 /** Draws again when fonts and logos have arrived. */
@@ -17,7 +28,12 @@ function canvasTexture(w, h, draw, logo) {
 }
 /** Text over as many lines as it needs, as large as fits. */
 function fit(x, text, cx, cy, w, h, font, most = 999) { const words = text.split(" "); let best = null; for (let n = 1; n <= Math.min(3, words.length); n++) { const lines = []; let k = 0; for (let i = 0; i < n; i++) { const left = n - i, take = i === n - 1 ? words.length - k : Math.max(1, Math.round((words.length - k) / left)); lines.push(words.slice(k, k + take).join(" ")); k += take; } x.font = `100px ${font}`; const wide = Math.max(...lines.map((l) => x.measureText(l).width)), s = Math.min((w / wide) * 100, h / n / 1.02, most); if (!best || s > best.s) best = { s, lines }; } x.font = `${best.s}px ${font}`; x.textAlign = "center"; x.textBaseline = "middle"; best.lines.forEach((l, i) => x.fillText(l, cx, cy + (i - (best.lines.length - 1) / 2) * best.s * 1.02)); return best; }
+const sampleTexture = (s) => canvasTexture(1024, 512, (x, w, h) => {
+  x.fillStyle = s.bg; x.fillRect(0, 0, w, h); x.fillStyle = s.ac; x.fillRect(0, h - 26, w, 26); x.save(); x.translate(196, 236); x.scale(1.42, 1.42); s.art(x); x.restore();
+  x.fillStyle = s.fg; fit(x, s.name, 678, 196, 600, 250, DISPLAY, 132); fit(x, s.line, 678, 384, 600, 70, BODY, 56); x.globalAlpha = 0.75; x.font = `26px ${BODY}`; x.textAlign = "right"; x.fillText("Sample sponsor", w - 26, 32); x.globalAlpha = 1;
+});
 export function boardTexture(b, s, i) {
+  if (s.art) return sampleTexture(s);
   const pal = [[b.a1, "#ffffff"], ["#fff6e4", "#1a1c30"], [b.a2, "#101426"], ["#1a1c30", "#fff6e4"]][i % 4];
   return canvasTexture(512, 256, (x, w, h, img) => { x.fillStyle = pal[0]; x.fillRect(0, 0, w, h); x.save(); x.globalAlpha = 0.16; x.fillStyle = pal[1]; for (let k = -1; k < 5; k++) { x.beginPath(); if (i % 3 === 0) x.arc(w * 0.92, h * 0.95, 70 + k * 46, 0, 7); else { x.moveTo(k * 150, h); x.lineTo(k * 150 + 60, h); x.lineTo(k * 150 + 190, 0); x.lineTo(k * 150 + 130, 0); } i % 3 === 0 ? ((x.lineWidth = 16), (x.strokeStyle = pal[1]), x.stroke()) : x.fill(); } x.restore(); if (img) { const k = Math.min((w * 0.8) / img.width, (h * 0.74) / img.height); x.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k); return; } x.fillStyle = pal[1]; fit(x, s.name, w / 2, h / 2, w * 0.86, h * 0.72, DISPLAY, 92); }, s.logo);
 }

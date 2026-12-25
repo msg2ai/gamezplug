@@ -1,6 +1,6 @@
 # Lanyard Rush 2.0
 
-A 60-second coaster ride in 3D through three conference parks, with a rival train, a ghost, a wild and a smooth route,
+A 75-second coaster ride in 3D through three conference parks, with a rival train, a ghost, a wild and a smooth route,
 near misses, three cameras, a garage and endless laps. It stands beside the first [Lanyard Rush](../lanyard-rush/),
 which stays as it is.
 
@@ -13,6 +13,10 @@ the station, the train, the riders' badges, the boards along the track and the a
 `/play/lanyard-rush-2?brand=demo`.
 
 `cover.svg` holds a frame of the harbour ride as the game draws it on High, without the score and buttons.
+
+The train slows three times a lap for a row of big sponsors' boards (`rows` in `src/js/rides.js`). The game's own boards
+show invented sponsors, marked "Sample sponsor" (`SAMPLES` in `src/js/signs.js`). A host's `sponsors` replace them all; a
+host without sponsors gets its own name and tagline there.
 
 Do not edit `data.txt` by hand. After a change in `pages/lanyard-rush-2/src`:
 

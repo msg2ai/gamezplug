@@ -2,7 +2,7 @@
   "$schema": "../../framework/game.schema.json",
   "id": "lanyard-rush-2",
   "name": "Lanyard Rush 2.0",
-  "summary": "A 60-second 3D coaster ride from the front seat: launch, loop, lean through the lane gates and throw your hands up on the drops.",
+  "summary": "A 75-second 3D coaster ride from the front seat: launch, loop, lean through the lane gates and throw your hands up on the drops.",
   "description": "Take the front seat of a launch coaster through three conference parks: golden hour over halls and lakes, a neon harbour at night, and a snowy summit at first light. Race the Afterparty, a rival train on the track beside yours, from the front seat, behind the train or with a cinematic camera.\n\nLean through the lanes that pay, catch badges, duck the low beams and dodge the swinging signs. Hands up on drops and loops builds your scream, which multiplies every score. Pick the wild or the smooth route at the switch, chase your own ghost, unlock trains, paint and lights, or ride endless laps that keep getting faster.\n\nA host can put its own name, colours, logo and sponsors on the ride. The full 3D ride needs a browser with WebGL 2; elsewhere a simple coaster plays instead.",
   "category": "racing",
   "tags": [
@@ -18,10 +18,10 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "2.0.0",
+  "version": "2.1.0",
   "license": "MIT",
   "instructions": {
-    "goal": "Ride one lap in about a minute: score for the gold pass and beat the Afterparty train to the station.",
+    "goal": "Ride one lap in a little over a minute: score for the gold pass and beat the Afterparty train to the station.",
     "controls": [
       {
         "keys": "Left and right, or A and D",
