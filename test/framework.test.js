@@ -62,6 +62,12 @@ test("artwork with code or outside links is refused", () => {
   assert.ok(svgProblems('<svg><foreignObject></foreignObject></svg>').length);
   assert.ok(svgProblems('<svg><rect style="fill:url(https://x.example/a)"/></svg>').length);
   assert.ok(svgProblems('<!DOCTYPE svg><svg></svg>').length);
+  // One JPEG written into the file, and no other picture.
+  const picture = (href, n = 1) => `<svg xmlns="http://www.w3.org/2000/svg">${`<image width="640" height="360" href="${href}"/>`.repeat(n)}</svg>`, jpeg = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  assert.deepEqual(svgProblems(picture(jpeg)), []);
+  assert.ok(svgProblems(picture(jpeg, 2)).length);
+  assert.ok(svgProblems(picture(jpeg), { picture: false }).length);
+  for (const href of ["https://evil.example/x.jpg", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/jpeg;base64,PHN2Zz4=", "data:text/html,x", "#a"]) assert.ok(svgProblems(picture(href)).length, href);
 });
 
 test("metadata must be complete and plain", () => {

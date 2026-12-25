@@ -623,7 +623,7 @@ export function themeImageProblems(name, data) {
   if (name.endsWith(".svg")) {
     if (typeof data !== "string") return [`${name} is not text.`];
     if (data.length > THEME_IMAGE_LIMITS.svg) return [`${name} is ${data.length} characters; at most ${THEME_IMAGE_LIMITS.svg}.`];
-    return svgProblems(data).map((p) => p.replace(/^cover\.svg/, name));
+    return svgProblems(data, { picture: false }).map((p) => p.replace(/^cover\.svg/, name));
   }
   if (name.endsWith(".png")) {
     if (typeof data === "string") return [`${name} is not a PNG.`];
