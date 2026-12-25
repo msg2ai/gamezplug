@@ -3,10 +3,10 @@ import { clamp } from "./util.js";
 export class Sound {
   on = true; music = true;
   start() {
-    if (this.ac) { this.ac.resume?.(); return; }
+    if (this.ac) { this.wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     let ac; try { ac = this.ac = new AC(); } catch { return; }
-    ac.resume?.();
+    this.wake();
     this.out = ac.createDynamicsCompressor(); this.master = ac.createGain(); this.master.gain.value = this.on ? 0.8 : 0; this.out.connect(this.master).connect(ac.destination);
     const len = ac.sampleRate * 2, b = this.noise = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; l = l * 0.86 + w * 0.14; d[i] = l * 2.2 + w * 0.14; }
     const g = (v, to = this.out) => { const x = ac.createGain(); x.gain.value = v; x.connect(to); return x; };
@@ -56,5 +56,6 @@ export class Sound {
   }
   setOn(v) { this.on = v; if (this.ac) this.master.gain.setTargetAtTime(v ? 0.8 : 0, this.ac.currentTime, 0.03); }
   setMusic(v) { this.music = v; if (this.ac) this.mus.gain.setTargetAtTime(v ? 0.2 : 0, this.ac.currentTime, 0.05); }
-  hush(v) { if (this.ac) v ? this.ac.suspend() : this.ac.resume(); }
+  wake() { this.ac.resume()?.catch(() => {}); } // refused until a tap, or because the game was left meanwhile
+  hush(v) { if (this.ac) v ? this.ac.suspend()?.catch(() => {}) : this.wake(); }
 }

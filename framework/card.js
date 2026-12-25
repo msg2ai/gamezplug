@@ -7,6 +7,15 @@
 const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
 
+/**
+ * The games that run as a page of their own (framework/README.md, "Page games"): code with the browser's full reach
+ * inside the card's sealed frame, instead of a pure game.js. Each is named here by its id with the SHA-256 of the
+ * data.txt that was reviewed, so neither a contribution nor a change to a game folder alone can bring page code in.
+ */
+export const PAGE_GAMES = {
+  "canyon-glide-2": "800cb608db7b200dfcd5db03b8a38f7d34ff30843155235de1ffd16eb5bbb7ef",
+};
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const FONT = /^[A-Za-z0-9 ,"'-]{2,120}$/;
 const pick = (list, v, d) => (list.includes(v) ? v : d);
@@ -237,6 +246,8 @@ export function cardData(bundle, opts = {}) {
     minutes: g.minutes, cover: g.cover, alt: g.art?.alt ?? `${g.name} cover art`,
     // A game with a bot gets "Watch a demo" beside Play.
     ...(hasBot(g.code) ? { demo: true } : {}),
+    // A page game (PAGE_GAMES): the card runs the page in its data.txt, and game.js only where it cannot.
+    ...(Object.hasOwn(PAGE_GAMES, g.id) && /^gamezplug-page 1 /.test(g.data ?? "") ? { page: true } : {}),
   }));
   const ids = new Set(games.map((g) => g.id));
   return {

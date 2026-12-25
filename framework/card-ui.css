@@ -328,6 +328,19 @@ h3 {
   display: grid;
   gap: 8px;
 }
+/* A page game (card-ui.js, "Page games"): the game fills it; in full screen it is the whole card. */
+.pagegame {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #1b1226;
+}
+.page-full #app {
+  max-width: none;
+  padding: 0;
+}
+.page-full .pagegame {
+  border-radius: 0;
+}
 .playtitle {
   display: flex;
   justify-content: space-between;

@@ -51,6 +51,8 @@ games/<id>/          one folder per game: game.json (metadata), game.js (the gam
                      game needs them data.txt (a word list, levels) and images/ (its pictures)
 artwork/<id>/        optional sources: SVG pictures that `npm run art -- <id>` pre-renders into games/<id>/images/, and
                      3D models (.obj, from Blender) that `npm run models -- <id>` packs into games/<id>/data.txt
+pages/<id>/          the sources of a page game (Canyon Glide 2.0): a full Three.js program the framework runs in the card,
+                     built into games/<id>/data.txt (maintainers; framework/README.md, "Page games")
 templates/           starter games: arcade (catch things, every HUD component), grid (a tile puzzle), 3d (a lane runner),
                      platformer (bodies, a tile map, sprites), rules (a pushing puzzle as rules), story (interactive fiction)
                      board (three in a row against an opponent that thinks ahead), word (a daily word puzzle with a
@@ -69,7 +71,6 @@ framework/           the runtime, the kit, the standard themes and layouts, the 
   game.schema.json     the fields of game.json (editors offer them as you type)
 catalog/featured.json the games the directory features (maintainers)
 plugins/<id>.json    standalone gaming plug-ins other developers host, listed in the directory
-standalone/<id>/     the source of plug-ins that need more than the kit allows, each on a server of its own
 scripts/             npm run new | dev | check | catalog
 docs/                guides: artwork, standalone plug-ins, publishing
 ```

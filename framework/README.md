@@ -668,6 +668,28 @@ nothing. A picture must be your own work or openly licensed; say where it came f
 Every game in a directory card is carried in it, pictures and data included, so a heavy game makes every card slower
 to open. Start from the template: `npm run new -- my-game --template word`.
 
+## Page games
+
+A few games need more than the contract above allows: [Canyon Glide 2.0](../games/canyon-glide-2/) is a Three.js race
+with its own shaders, sound and frame rate control. The framework can run such a game as a **page of its own** in the
+same card. This is for maintainers: page code is not a pure function, so a pull request cannot bring one in alone.
+
+- The sources are in `pages/<id>/`. Its build writes `games/<id>/data.txt`: one line, `gamezplug-page 1 <hash of the
+  sources>`, then the whole program as one compressed script (gzip, base64), at most 400,000 characters. A test fails
+  when the sources changed and the build was not run.
+- `PAGE_GAMES` in [card.js](card.js) names the game and the SHA-256 of that `data.txt`. The checks refuse page code in
+  any other game, and a `data.txt` that is not the one named.
+- The script leaves `window.GAME_PAGE(element, page)`, which draws in a shadow root in `element` (640 px high on a phone,
+  500 to 720 elsewhere, the whole frame in full screen) and returns `{ destroy(), setFull(on) }`. `page` offers `saved`
+  and `save(data)` (plain data; ChatGPT keeps it with the card, so keep it small), `best(score)`, `exit()`, `say(text)`,
+  `setFull(on)` and `failed(error)`; `exit`, `say` and `setFull` are null where the host has no use for them.
+- The card's frame stays as sealed as it is for every game: no network, no storage, nothing loaded from outside. Fonts
+  and pictures must be inside the script.
+- `game.js` is still there and passes every check. It is what plays where the browser has no WebGL 2 or the page stops as
+  it starts, so it should say so and still be a game. It gets `""` as `ctx.data`.
+- The directory card carries the page like any other data, so each page game makes every directory card up to 400 KB
+  larger. The script is unpacked and run only when the game is opened.
+
 ## What a game may not do
 
 Use the page or the browser (`document`, `window`, `globalThis`, storage, `navigator`...), the network, timers or

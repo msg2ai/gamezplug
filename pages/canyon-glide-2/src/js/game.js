@@ -1,5 +1,4 @@
 // The game itself: states, camera, input, scoring, the display round the picture and the graphics level.
-import { connectHost } from "./host.js";
 import * as THREE from "three";
 import { clamp, lerp, damp, smooth, rng } from "./util.js";
 import { BIOMES } from "./biomes.js";
@@ -10,25 +9,31 @@ import { Ship, Ribbons, Cockpit, SHIPS, PAINTS, TRAILS } from "./ships.js";
 import { Particles, Streaks, Post } from "./effects.js";
 import { Sound } from "./audio.js";
 import { Pilot, Rival, autopilot, CRUISE } from "./flight.js";
+import { CSS, HTML } from "./ui.js";
 
-const $ = (id) => document.getElementById(id), params = new URLSearchParams(location.search);
+let root, box, host = {}; // the shadow root, the element the game fills, and what the page around it offers (mount, below)
+const $ = (id) => root.getElementById(id), wide = () => box.clientWidth, high = () => box.clientHeight, params = new URLSearchParams(location.search);
 const LEVELS = [
   { name: "Low", cap: 1, msaa: 0, shadow: 1024, shadowRange: 190, view: 720, plants: 0.28, rays: false, blur: false, low: true },
   { name: "Medium", cap: 1.25, msaa: 2, shadow: 1536, shadowRange: 230, view: 900, plants: 0.6, rays: true, blur: true, low: false },
   { name: "High", cap: 1.75, msaa: 4, shadow: 2048, shadowRange: 270, view: 1150, plants: 1, rays: true, blur: true, low: false },
 ];
 
-// ---- what is kept between visits, in this browser only ----
-const KEY = "canyon-glide-2", fresh = { credits: 0, ships: ["kestrel"], paints: [0], trails: [0], ship: "kestrel", paint: 0, trail: 0, biome: 0, cam: 0, sound: true, music: true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, invert: false, quality: -1, best: {} };
-let save = { ...fresh };
-try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && typeof s === "object") save = { ...fresh, ...s }; } catch {}
-if (!SHIPS.some((s) => s.id === save.ship)) save.ship = "kestrel"; if (!PAINTS[save.paint]) save.paint = 0; if (!TRAILS[save.trail]) save.trail = 0; if (!BIOMES[save.biome]) save.biome = 0;
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
+// ---- what is kept between visits: by the page around the game where it offers that, else in this browser ----
+const KEY = "canyon-glide-2", fresh = () => ({ credits: 0, ships: ["kestrel"], paints: [0], trails: [0], ship: "kestrel", paint: 0, trail: 0, biome: 0, cam: 0, sound: true, music: true, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, invert: false, quality: -1, best: {} });
+const memory = {}, read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? memory[k]; } catch { return memory[k]; } };
+const write = (k, v) => { memory[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }; // a frame with no storage keeps it until it closes
+let save;
+function load() {
+  const s = host.saved ?? read(KEY); save = { ...fresh(), ...(s && typeof s === "object" ? structuredClone(s) : null) };
+  if (!SHIPS.some((x) => x.id === save.ship)) save.ship = "kestrel"; if (!PAINTS[save.paint]) save.paint = 0; if (!TRAILS[save.trail]) save.trail = 0; if (!BIOMES[save.biome]) save.biome = 0;
+}
+const keep = () => { write(KEY, save); host.save?.(save); };
 const ghostKey = (b) => KEY + "-ghost-" + BIOMES[b].id + "-1";
-const loadGhost = (b) => { try { const g = JSON.parse(localStorage.getItem(ghostKey(b)) || "null"); return g && Array.isArray(g.d) && g.d.length > 40 ? g : null; } catch { return null; } };
+const loadGhost = (b) => { const g = read(ghostKey(b)); return g && Array.isArray(g.d) && g.d.length > 40 ? g : null; };
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), LOOK = new THREE.Vector3(), L = { x: 0, h: 0 };
-const sound = new Sound(); sound.on = save.sound; sound.music = save.music;
+let sound;
 
 class Game {
   constructor() {
@@ -45,7 +50,7 @@ class Game {
     this.autopilot = autopilot; this.keys = {}; this.stick = { x: 0, y: 0, on: false }; this.inp = { x: 0, y: 0, boost: false, brake: false }; this.time = 0; this.ts = 1; this.rivals = []; this.fps = []; this.camS = { x: 0, y: 0, roll: 0, fov: 64, yaw: 0, shake: 0 };
     this.fx = { flash: 0, hurt: 0, blur: 0, slow: 0, des: 0, letter: 0 };
     this.setTrack(save.biome, false); this.cockpit = new Cockpit(this.cam, this.env); this.makeShip(); this.state = "menu"; this.pilot.v = CRUISE; this.pilot.s = 500; this.fill();
-    this.resize(); addEventListener("resize", () => this.resize()); this.bind(); this.ui(); this.menu();
+    this.resize(); this.sizer = new ResizeObserver(() => this.resize()); this.sizer.observe(box); this.bind(); this.ui(); this.menu();
   }
   get spec() { return SHIPS.find((s) => s.id === save.ship); }
   setTrack(b, endless, seed) {
@@ -55,7 +60,7 @@ class Game {
   fill() { this.world.update(this.pilot.s, 0.016, this.cam, 99); }
   makeShip(spec = this.spec, paint = PAINTS[save.paint], trail = TRAILS[save.trail]) { this.ship?.dispose(); this.ship = new Ship(this.scene, spec, paint, trail, { env: this.env }); this.trail = trail; this.pilot.spec = spec; }
   resize() {
-    const q = LEVELS[this.level], w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, q.cap) * this.scale * (params.has("s") ? +params.get("s") : 1);
+    const q = LEVELS[this.level], w = Math.max(16, wide()), h = Math.max(16, high()), dpr = Math.min(devicePixelRatio || 1, q.cap) * this.scale * (params.has("s") ? +params.get("s") : 1);
     this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.H = Math.round(h * dpr); this.post.resize(Math.max(16, Math.round(w * dpr)), Math.max(16, this.H), q);
   }
   setLevel(i) { this.level = i; this.scale = 1; this.world.setQuality(LEVELS[i]); this.resize(); this.fill(); }
@@ -63,7 +68,7 @@ class Game {
   // ---- states ----
   menu() {
     this.state = "menu"; this.clearRace(); if (this.track.endless || this.biome !== save.biome) { this.setTrack(save.biome, false); this.makeShip(); this.pilot.s = 500; }
-    this.track.line(this.pilot.s, false, L); this.pilot.x = L.x; this.pilot.y = this.track.base(this.pilot.s) + L.h; this.pilot.v = CRUISE; this.pilot.hull = 100; this.fill(); this.ribbons.clear(); document.body.dataset.state = "menu"; this.ui();
+    this.track.line(this.pilot.s, false, L); this.pilot.x = L.x; this.pilot.y = this.track.base(this.pilot.s) + L.h; this.pilot.v = CRUISE; this.pilot.hull = 100; this.fill(); this.ribbons.clear(); box.dataset.state = "menu"; this.ui();
   }
   clearRace() { for (const r of this.rivals) r.ship.dispose(); this.rivals = []; this.ghost?.ship.dispose(); this.ghost = null; this.ship && (this.ship.group.visible = true); this.fx.slow = 0; this.ts = 1; this.fx.des = 0; }
   begin(endless) {
@@ -74,14 +79,14 @@ class Game {
       for (let i = 0; i < 5; i++) { const spec = SHIPS[[2, 1, 3, 0, 1][i]], v = new Rival(this.track, i, spec); v.name = names[i]; v.colour = ["#ff4fb8", "#39c8ff", "#5affa0", "#b98aff", "#ffe25a"][i]; v.ship = new Ship(this.scene, spec, [{ body: "#8c1846", trim: "#ffd0e4" }, { body: "#f2f5fa", trim: "#0a7fc4" }, { body: "#1f5c46", trim: "#c8ffdc" }, { body: "#4a2f8c", trim: "#e0d0ff" }, { body: "#e0b01c", trim: "#2a2210" }][i], { colour: v.colour }, { env: this.env, ai: true }); this.rivals.push(v); }
       const g = loadGhost(this.biome); if (g) this.ghost = { ...g, ship: new Ship(this.scene, SHIPS.find((s) => s.id === g.ship) || SHIPS[0], PAINTS[0], TRAILS[1], { ghost: true }) };
     }
-    this.state = "count"; document.body.dataset.state = "race"; this.pilot.x = 0; $("say").textContent = ""; $("pop").replaceChildren(); this.camS.x = 0; $("rank").hidden = endless; $("marks").replaceChildren(...this.rivals.map((r) => { const i = document.createElement("i"); i.style.background = r.colour; return i; })); $("rail").hidden = endless; $("hint").hidden = (save.best.runs || 0) > 2; this.hud(true);
+    this.state = "count"; box.dataset.state = "race"; this.pilot.x = 0; $("say").textContent = ""; $("pop").replaceChildren(); this.camS.x = 0; $("rank").hidden = endless; $("marks").replaceChildren(...this.rivals.map((r) => { const i = document.createElement("i"); i.style.background = r.colour; return i; })); $("rail").hidden = endless; $("hint").hidden = (save.best.runs || 0) > 2; this.hud(true);
   }
-  pause(v) { if (v && (this.state === "race" || this.state === "count")) { this.held = this.state; this.state = "pause"; document.body.dataset.state = "pause"; sound.hush(true); $("resume").focus(); } else if (!v && this.state === "pause") { this.state = this.held; document.body.dataset.state = "race"; sound.hush(false); this.last = 0; } }
+  pause(v) { if (v && (this.state === "race" || this.state === "count")) { this.held = this.state; this.state = "pause"; box.dataset.state = "pause"; sound.hush(true); $("resume").focus(); } else if (!v && this.state === "pause") { this.state = this.held; box.dataset.state = "race"; sound.hush(false); this.last = 0; } }
   end(won) {
-    this.state = "over"; document.body.dataset.state = "over"; const e = this.endless, b = save.best, key = (e ? "e" : "r") + BIOMES[this.biome].id, prize = e ? Math.floor(this.pilot.s / 40) : [500, 320, 200, 120, 80, 50][this.place - 1], earn = Math.floor(this.score / 45) + prize;
+    this.state = "over"; box.dataset.state = "over"; const e = this.endless, b = save.best, key = (e ? "e" : "r") + BIOMES[this.biome].id, prize = e ? Math.floor(this.pilot.s / 40) : [500, 320, 200, 120, 80, 50][this.place - 1], earn = Math.floor(this.score / 45) + prize;
     if (!e) this.score += [3000, 2000, 1200, 600, 300, 0][this.place - 1]; const old = b[key], rec = e ? !old || this.pilot.s > old.dist : !old || this.clock < old.time;
-    if (rec) { b[key] = { time: this.clock, score: this.score, dist: Math.round(this.pilot.s), place: this.place }; if (!e) try { localStorage.setItem(ghostKey(this.biome), JSON.stringify({ ship: save.ship, time: this.clock, d: this.rec })); } catch {} }
-    b.runs = (b.runs || 0) + 1; save.credits += earn; keep(); sound.play(e ? "miss" : this.place <= 3 ? "win" : "gate");
+    if (rec) { b[key] = { time: this.clock, score: this.score, dist: Math.round(this.pilot.s), place: this.place }; if (!e) write(ghostKey(this.biome), { ship: save.ship, time: this.clock, d: this.rec }); }
+    b.runs = (b.runs || 0) + 1; save.credits += earn; host.best?.(Math.round(this.score)); this.brag = e ? `I flew ${(this.pilot.s / 1000).toFixed(2)} km through ${BIOMES[this.biome].name} in Canyon Glide 2.0.` : `I finished ${BIOMES[this.biome].name} in ${fmt(this.clock)} in Canyon Glide 2.0, place ${this.place} of 6, with ${Math.round(this.score).toLocaleString()} points.`; keep(); sound.play(e ? "miss" : this.place <= 3 ? "win" : "gate");
     $("o-title").textContent = e ? (Math.round(this.pilot.s) / 1000).toFixed(2) + " km" : ["First place", "Second place", "Third place", "Fourth place", "Fifth place", "Sixth place"][this.place - 1];
     $("o-sub").textContent = e ? (rec ? "Your longest flight yet." : `Your longest is ${(old.dist / 1000).toFixed(2)} km.`) : rec ? (old ? `${(old.time - this.clock).toFixed(2)} s faster than your ghost. It has your new line now.` : "First run on the board. Next time you race its ghost.") : `${(this.clock - old.time).toFixed(2)} s behind your best run.`;
     const row = [["Time", fmt(this.clock)], ["Score", Math.round(this.score).toLocaleString()], ["Gates", this.gates], ["Best chain", this.best], ["Near misses", this.nears], ["Top speed", Math.round(this.topSpeed * 3.6) + " km/h"]];
@@ -90,7 +95,7 @@ class Game {
 
   // ---- one frame ----
   frame(now) {
-    requestAnimationFrame((t) => this.frame(t)); if (this.manual) return;
+    if (this.gone) return; requestAnimationFrame((t) => this.frame(t)); if (this.manual) return;
     if (this.fps30 && now - (this.drawn || 0) < 30) return; this.drawn = now; const raw = this.last ? (now - this.last) / 1000 : 0.016; this.last = now; this.adapt(raw); this.tick(Math.min(raw, 0.05)); this.draw();
   }
   adapt(raw) {
@@ -121,7 +126,7 @@ class Game {
     this.world.lead = this.view === 1 ? 5 : -1; this.world.update(p.s, dt, this.cam, this.state === "count" ? 3 : 1); if (this.endless) { if (((this.pr = (this.pr || 0) + 1) & 63) === 0) this.track.prune(p.s); }
     const side = p.wallSide, near = 1 - smooth(0, 16, Math.min(p.wallDist ?? 40, p.floorDist ?? 40)); sound.update({ speed: p.v / 130, boost: p.on, wall: near, side: (p.wallDist < p.floorDist ? side : 0), slow: this.ts, live: this.state === "race" || this.state === "count" });
     if (this.state === "race" || this.state === "count") this.hud();
-    f.flash = damp(f.flash, 0, 5, real); f.hurt = damp(f.hurt, 0, 3.5, real); f.blur = damp(f.blur, save.calm ? 0 : clamp((p.v - 85) / 130, 0, 0.8) + p.on * 0.35, 5, real); f.des = damp(f.des, f.slow > 0 ? 0.35 : 0, 8, real); f.letter = damp(f.letter, save.cam === 2 && this.state !== "menu" && innerWidth > innerHeight ? 0.075 : 0, 5, real);
+    f.flash = damp(f.flash, 0, 5, real); f.hurt = damp(f.hurt, 0, 3.5, real); f.blur = damp(f.blur, save.calm ? 0 : clamp((p.v - 85) / 130, 0, 0.8) + p.on * 0.35, 5, real); f.des = damp(f.des, f.slow > 0 ? 0.35 : 0, 8, real); f.letter = damp(f.letter, save.cam === 2 && this.state !== "menu" && wide() > high() ? 0.075 : 0, 5, real);
   }
 
   // ---- racing ----
@@ -200,7 +205,7 @@ class Game {
     const p = this.pilot, t = this.track, c = this.camS, cam = this.cam, menu = this.state === "menu", mode = menu || this.state === "over" ? (this.hangar ? 4 : 3) : this.state === "count" ? 0 : save.cam; this.view = mode;
     c.x = damp(c.x, p.x, 9.5, dt); c.y = damp(c.y || p.y, p.y, 9, dt); if (Math.abs(c.y - p.y) > 30) c.y = p.y; if (Math.abs(c.x - p.x) > 20) c.x = p.x; c.on = damp(c.on || 0, p.on, 3.2, dt); c.v = damp(c.v ?? p.v, p.v, 3, dt); c.shake = damp(c.shake, 0, 3.6, real);
     const calm = save.calm ? 0 : 1, rush = clamp((c.v - 70) / 120, 0, 1), sh = calm * (c.shake * 0.5 + p.on * 0.055 + rush * 0.012 + (p.buffet || 0) * 0.2 + (1 - smooth(0, 5, p.wallDist ?? 9)) * 0.05), n = (k) => Math.sin(this.time * k) * 0.6 + Math.sin(this.time * k * 1.7 + 2) * 0.4;
-    let fov = 62, ds, dx, dy, look = 34, lx, ly, roll = 0; const wide = innerHeight > innerWidth ? 1 : 0; cam.near = 0.3; this.cockpit.g.visible = false; document.body.classList.toggle("pit", mode === 1); const bal = p.roll;
+    let fov = 62, ds, dx, dy, look = 34, lx, ly, roll = 0; const tall = high() > wide(); cam.near = 0.3; this.cockpit.g.visible = false; box.classList.toggle("pit", mode === 1); const bal = p.roll;
     if (mode === 0) { ds = -(10.8 - c.on * 1.1 + (this.state === "count" ? Math.max(0, this.count - 0.7) * 1.5 : 0)); dx = lerp(c.x, 0, 0.03) - p.yaw * 4.5; dy = c.y + 3.1 - p.pitch * 2.6; fov = 64 + rush * 13 + c.on * 13; lx = p.x + p.yaw * 26; ly = p.y + p.pitch * 21 + 0.6; roll = bal * 0.36; if (this.state === "count") dx += Math.sin(clamp(this.count - 0.6, 0, 3) * 0.7) * 6; }
     else if (mode === 1) { ds = 0; fov = 74 + rush * 10 + c.on * 13; roll = bal * 0.72; }
     else if (mode === 2) { const a = this.time * 0.23, w = Math.sin(a) * 4.8; ds = -(14 + 3 * Math.sin(a * 0.7) - c.on * 3); dx = damp(c.cx ?? p.x, p.x, 3, dt); c.cx = dx; dx += w; dy = c.y + 0.7 + 1.8 * Math.sin(a * 1.31); fov = 48 + rush * 10 + c.on * 16; lx = p.x + p.yaw * 14; ly = p.y + p.pitch * 14 + 1.2; look = 22; roll = bal * 0.22 + Math.sin(a) * 0.05; }
@@ -211,7 +216,7 @@ class Game {
       dx = clamp(dx, lo, Math.max(lo, hi)); h = Math.max(h, Math.max(0, t.floor(s, dx)) + 1.4); const br = t.bridgeAt(s); if (br && h < br.h + br.thick) h = Math.min(h, t.under(br, s, dx) - 1.2); t.place(s, dx, b + h, cam.position);
       const k = t.heading(p.s + look * 0.5); if (look) { t.place(p.s + look, lerp(lx, p.x, 0.15), ly + (t.base(p.s + look) - t.base(p.s)) * 0.35, LOOK); t.place(p.s, p.x, p.y, W); LOOK.lerp(W, mode === 2 ? 0.55 : 0.25); } else t.place(p.s, lx, ly, LOOK);
     }
-    if (wide) fov = Math.min(100, fov * 1.22); cam.position.x += n(37) * sh * 0.5; cam.position.y += n(43) * sh * 0.5; cam.up.set(0, 1, 0); cam.lookAt(LOOK); c.roll = damp(c.roll, roll, 9, dt); cam.rotateZ(c.roll + n(29) * sh * 0.03); c.fov = damp(c.fov, fov * (this.fx.slow > 0 ? 0.88 : 1), 5, real); cam.fov = c.fov; if (mode === 4) { const w = innerWidth, h = innerHeight, s = w > 640; cam.setViewOffset(w, h, s ? Math.min(200, w / 4) : 0, s ? 0 : h * 0.27, w, h); } else if (cam.view) cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    if (tall) fov = Math.min(100, fov * 1.22); cam.position.x += n(37) * sh * 0.5; cam.position.y += n(43) * sh * 0.5; cam.up.set(0, 1, 0); cam.lookAt(LOOK); c.roll = damp(c.roll, roll, 9, dt); cam.rotateZ(c.roll + n(29) * sh * 0.03); c.fov = damp(c.fov, fov * (this.fx.slow > 0 ? 0.88 : 1), 5, real); cam.fov = c.fov; if (mode === 4) { const w = Math.max(16, wide()), h = Math.max(16, high()), s = w > 640; cam.setViewOffset(w, h, s ? Math.min(200, w / 4) : 0, s ? 0 : h * 0.27, w, h); } else if (cam.view) cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
     // where the picture streams from: the way the glider is heading
     V.copy(cam.position); const hh = t.heading(p.s) + p.yaw; W.set(V.x + Math.sin(hh) * 60, V.y + Math.sin(p.pitch) * 60, V.z - Math.cos(hh) * 60).project(cam); (this.focus ??= new THREE.Vector2(0.5, 0.5)).set(clamp(W.x * 0.5 + 0.5, 0.2, 0.8), clamp(W.y * 0.5 + 0.5, 0.25, 0.75));
   }
@@ -237,32 +242,31 @@ class Game {
   nextCam() { save.cam = (save.cam + 1) % 3; keep(); this.warnQuiet(["Chase camera", "Cockpit camera", "Cinematic camera"][save.cam]); }
   warnQuiet(t) { const e = $("warn"); e.textContent = t; e.classList.remove("go"); void e.offsetWidth; e.classList.add("go"); }
   bind() {
+    this.off = new AbortController(); const { signal } = this.off;
     const game = (e) => this.state === "race" || this.state === "count";
-    addEventListener("keydown", (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; sound.ac && sound.ac.state === "suspended" && this.state !== "pause" && sound.hush(false); if (game()) { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); this.keys[e.code] = true; if (e.repeat) return; if (e.code === "KeyC") this.nextCam(); if (e.code === "KeyP" || e.code === "Escape") this.pause(true); if (e.code === "KeyM") this.toggle("sound"); } else if (this.state === "pause" && !e.repeat && (e.code === "KeyP" || e.code === "Escape")) this.pause(false); else if (this.hangar && e.code === "Escape") this.showHangar(false); });
-    addEventListener("keyup", (e) => (this.keys[e.code] = false)); const lost = () => { this.keys = {}; this.stick.on = false; this.tBoost = this.tBrake = false; this.pause(true); }; addEventListener("blur", lost); document.addEventListener("visibilitychange", () => document.hidden && lost());
-    const v = $("view"), R = 78; v.addEventListener("pointerdown", (e) => { if (!game()) return; this.stick = { on: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; try { v.setPointerCapture(e.pointerId); } catch {} const k = $("stick"); k.hidden = false; k.style.left = e.clientX + "px"; k.style.top = e.clientY + "px"; k.firstElementChild.style.transform = ""; });
+    addEventListener("keydown", (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; sound.ac && sound.ac.state === "suspended" && this.state !== "pause" && sound.hush(false); if (game()) { if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); this.keys[e.code] = true; if (e.repeat) return; if (e.code === "KeyC") this.nextCam(); if (e.code === "KeyP" || e.code === "Escape") this.pause(true); if (e.code === "KeyM") this.toggle("sound"); } else if (this.state === "pause" && !e.repeat && (e.code === "KeyP" || e.code === "Escape")) this.pause(false); else if (this.hangar && e.code === "Escape") this.showHangar(false); }, { signal });
+    addEventListener("keyup", (e) => (this.keys[e.code] = false), { signal }); const lost = () => { this.keys = {}; this.stick.on = false; this.tBoost = this.tBrake = false; this.pause(true); }; addEventListener("blur", lost, { signal }); document.addEventListener("visibilitychange", () => document.hidden && lost(), { signal });
+    const v = $("view"), R = 78; v.addEventListener("pointerdown", (e) => { if (!game()) return; this.stick = { on: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; try { v.setPointerCapture(e.pointerId); } catch {} const k = $("stick"); k.hidden = false; const at = v.getBoundingClientRect(); k.style.left = e.clientX - at.left + "px"; k.style.top = e.clientY - at.top + "px"; k.firstElementChild.style.transform = ""; });
     v.addEventListener("pointermove", (e) => { const s = this.stick; if (!s.on || e.pointerId !== s.id) return; const dx = e.clientX - s.ox, dy = e.clientY - s.oy, m = Math.max(1, Math.hypot(dx, dy) / R); s.x = dx / m / R; s.y = -dy / m / R; $("stick").firstElementChild.style.transform = `translate(${s.x * 40}px,${-s.y * 40}px)`; });
     const up = (e) => { if (this.stick.on && e.pointerId === this.stick.id) { this.stick.on = false; $("stick").hidden = true; } }; v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up); v.addEventListener("contextmenu", (e) => e.preventDefault());
     const hold = (id, key) => { const b = $(id); b.addEventListener("pointerdown", (e) => { e.preventDefault(); this[key] = true; try { b.setPointerCapture(e.pointerId); } catch {} }); for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(n, () => (this[key] = false)); b.addEventListener("contextmenu", (e) => e.preventDefault()); }; hold("t-boost", "tBoost"); hold("t-brake", "tBrake");
-    const click = (id, f) => $(id).addEventListener("click", () => { sound.start(); sound.play("tap"); f(); }); click("race", () => this.begin(false)); click("endless", () => this.begin(true)); click("again", () => this.begin(this.endless)); click("home", () => this.menu()); click("quit", () => { sound.hush(false); this.menu(); }); click("restart", () => { sound.hush(false); this.begin(this.endless); }); click("resume", () => this.pause(false)); click("b-pause", () => this.pause(true)); click("b-cam", () => this.nextCam()); click("hangar", () => this.showHangar(true)); click("h-back", () => this.showHangar(false)); click("settings", () => $("sheet").showModal()); click("p-settings", () => $("sheet").showModal()); click("s-close", () => $("sheet").close()); click("h-buy", () => this.buy());
+    const click = (id, f) => $(id).addEventListener("click", () => { sound.start(); sound.play("tap"); f(); }); click("race", () => this.begin(false)); click("endless", () => this.begin(true)); click("again", () => this.begin(this.endless)); click("home", () => this.menu()); click("quit", () => { sound.hush(false); this.menu(); }); click("restart", () => { sound.hush(false); this.begin(this.endless); }); click("resume", () => this.pause(false)); click("b-pause", () => this.pause(true)); click("b-cam", () => this.nextCam()); click("hangar", () => this.showHangar(true)); click("h-back", () => this.showHangar(false)); click("settings", () => $("sheet").showModal()); click("p-settings", () => $("sheet").showModal()); click("s-close", () => $("sheet").close()); click("h-buy", () => this.buy()); click("exit", () => host.exit()); click("full", () => host.setFull(!this.full)); click("share", () => host.say(this.brag)); $("exit").hidden = !host.exit; $("share").hidden = !host.say; this.setFull(false);
     for (const n of ["sound", "music", "calm", "invert"]) { $("s-" + n).checked = save[n]; $("s-" + n).addEventListener("change", (e) => { save[n] = e.target.checked; keep(); this.apply(n); }); }
     $("s-cam").value = String(save.cam); $("s-cam").addEventListener("change", (e) => { save.cam = +e.target.value; keep(); }); $("s-quality").value = String(save.quality); $("s-quality").addEventListener("change", (e) => { save.quality = +e.target.value; keep(); this.auto = save.quality < 0; this.fps30 = false; if (!this.auto) this.setLevel(save.quality); });
   }
+  /** The page went full screen, or left it. */
+  setFull(on) { this.full = on; $("full").hidden = !host.setFull; $("full").textContent = on ? "Exit full screen" : "Full screen"; }
+  /** Stops everything and gives the graphics memory back. */
+  destroy() { if (this.gone) return; this.gone = true; this.off.abort(); this.sizer.disconnect(); sound.ac?.close().catch(() => {}); sound.ac = null; this.r.dispose(); this.r.forceContextLoss(); }
   apply(n) { if (n === "sound") sound.setOn(save.sound); if (n === "music") sound.setMusic(save.music); }
   toggle(n) { save[n] = !save[n]; $("s-" + n).checked = save[n]; keep(); this.apply(n); this.warnQuiet(save[n] ? "Sound on" : "Sound off"); }
-
-  /** What a chat asked for (host.js): a canyon by id and a camera. It only sets up the menu, so nothing starts before the person is ready. */
-  open({ canyon, camera } = {}) {
-    if (this.state !== "menu") return; const b = BIOMES.findIndex((x) => x.id === canyon), c = ["chase", "cockpit", "cinematic"].indexOf(camera);
-    if (c >= 0) { save.cam = c; $("s-cam").value = String(c); } if (b >= 0) { save.biome = b; this.menu(); } keep();
-  }
 
   // ---- menu and hangar ----
   ui() {
     $("canyons").replaceChildren(...BIOMES.map((b, i) => { const e = document.createElement("button"), n = document.createElement("b"), d = document.createElement("span"), r = document.createElement("em"), best = save.best["r" + b.id]; e.type = "button"; e.setAttribute("aria-pressed", i === save.biome); e.style.setProperty("--a", b.skyTop); e.style.setProperty("--b", b.horizon); e.style.setProperty("--c", b.rockA); n.textContent = b.name; d.textContent = b.blurb; r.textContent = best ? "Best " + fmt(best.time) : "Not flown yet"; e.append(document.createElement("i"), n, d, r); e.onclick = () => { if (save.biome === i) return; sound.start(); sound.play("tap"); save.biome = i; keep(); this.fx.flash = 0.6; this.menu(); }; return e; }));
     $("credits").textContent = save.credits.toLocaleString() + " credits"; const e = save.best["e" + BIOMES[save.biome].id]; $("endless").lastElementChild.textContent = e ? `Best ${(e.dist / 1000).toFixed(2)} km` : "Until you crash";
   }
-  showHangar(v) { this.hangar = v; document.body.dataset.state = v ? "hangar" : "menu"; if (v) { this.pick = { ship: SHIPS.findIndex((s) => s.id === save.ship), paint: save.paint, trail: save.trail }; this.parts(); } else { this.makeShip(); this.ui(); } }
+  showHangar(v) { this.hangar = v; box.dataset.state = v ? "hangar" : "menu"; if (v) { this.pick = { ship: SHIPS.findIndex((s) => s.id === save.ship), paint: save.paint, trail: save.trail }; this.parts(); } else { this.makeShip(); this.ui(); } }
   parts() {
     const P = this.pick, own = { ship: (i) => save.ships.includes(SHIPS[i].id), paint: (i) => save.paints.includes(i), trail: (i) => save.trails.includes(i) }, sets = { ship: SHIPS, paint: PAINTS, trail: TRAILS };
     for (const k in sets) $("h-" + k).replaceChildren(...sets[k].map((o, i) => { const e = document.createElement("button"), n = document.createElement("b"), s = document.createElement("span"); e.type = "button"; e.setAttribute("aria-pressed", P[k] === i); n.textContent = o.name; s.textContent = own[k](i) ? (k === "ship" ? o.note : "Owned") : o.price.toLocaleString(); if (k !== "ship") { const c = document.createElement("i"); c.style.background = o.body ? `linear-gradient(135deg, ${o.body} 58%, ${o.trim} 58%)` : o.colour; e.append(c); } e.append(n, s); e.onclick = () => { P[k] = i; sound.play("tap"); this.parts(); }; return e; }));
@@ -274,10 +278,21 @@ class Game {
 const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), EE = new THREE.Euler(), SS = new THREE.Vector3(), WHITE = new THREE.Color("#fff");
 const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
 
-const host = connectHost();
-
-// Let the first words paint, then build the canyon.
-setTimeout(() => {
-  try { const g = new Game(); if (params.has("debug")) window.game = g; $("load").remove(); requestAnimationFrame((t) => g.frame(t)); host.ready(g); }
-  catch (e) { console.error(e); $("load").querySelector("p").textContent = "Canyon Glide needs WebGL 2, and this browser did not start it. Try a current Chrome, Edge, Firefox or Safari with hardware acceleration on."; }
-}, 30);
+/**
+ * Puts the game in `el`, which decides its size, and returns { destroy, setFull }. What `page` may offer, all optional:
+ * fonts ({ weight: bytes or "url(...)" }), saved and save(data), best(score), exit(), say(text), setFull(on), failed(error).
+ */
+export function mount(el, page = {}) {
+  host = page; load(); root = el.shadowRoot || el.attachShadow({ mode: "open" });
+  const style = document.createElement("style"); style.textContent = CSS; box = document.createElement("div"); box.id = "cg"; box.dataset.state = "load"; box.innerHTML = HTML; root.replaceChildren(style, box);
+  for (const [weight, src] of Object.entries(host.fonts || {})) { const f = new FontFace("Saira Condensed", src, { weight }); document.fonts.add(f); f.load().catch(() => {}); }
+  sound = new Sound(); sound.on = save.sound; sound.music = save.music;
+  let game = null, gone = false, full = false;
+  // Let the first words paint, then build the canyon.
+  setTimeout(() => {
+    if (gone) return;
+    try { game = new Game(); game.setFull(full); if (params.has("debug")) window.game = game; $("load").remove(); requestAnimationFrame((t) => game.frame(t)); }
+    catch (e) { console.error(e); if (host.failed) host.failed(e); else $("load").querySelector("p").textContent = "Canyon Glide needs WebGL 2, and this browser did not start it. Try a current Chrome, Edge, Firefox or Safari with hardware acceleration on."; }
+  }, 30);
+  return { destroy() { gone = true; game?.destroy(); root.replaceChildren(); }, setFull(on) { full = on; game?.setFull(on); } };
+}

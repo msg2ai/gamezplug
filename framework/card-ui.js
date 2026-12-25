@@ -419,14 +419,128 @@
     return '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
 
+  // ---- Page games ----
+  // A game the framework runs as a page of its own (card.js PAGE_GAMES): its data.txt is a compressed script that leaves
+  // window.GAME_PAGE(element, page), which returns { destroy(), setFull(on) }. It draws in a shadow root in an element of
+  // a fixed height, and it gets from the card what a game gets: its save, its best score, the way out, the chat and full
+  // screen. Where the browser lacks what it needs, or it stops as it starts, the game's own game.js plays instead.
+  var pages = {};
+  var noPage = {};
+  var pageOk = null;
+  var chatModes = [];
+  var chatMode = "";
+  function canPage(g) {
+    if (!g.page || noPage[g.id]) return false;
+    if (pageOk === null) {
+      pageOk = false;
+      try {
+        var gl = typeof DecompressionStream === "function" && typeof ResizeObserver === "function" && document.createElement("canvas").getContext("webgl2");
+        pageOk = Boolean(gl);
+        var lose = gl && gl.getExtension("WEBGL_lose_context");
+        if (lose) lose.loseContext();
+      } catch (e) {
+        /* no WebGL 2 */
+      }
+    }
+    return pageOk;
+  }
+  function unpack(id) {
+    if (!pages[id]) {
+      pages[id] = new Promise(function (resolve) {
+        var text = atob(GAME_DATA[id].slice(GAME_DATA[id].indexOf("\n") + 1).trim());
+        var bytes = new Uint8Array(text.length);
+        for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+        resolve(new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+      }).then(function (js) {
+        var s = document.createElement("script");
+        s.textContent = js;
+        document.head.appendChild(s);
+        s.remove();
+        var mount = window.GAME_PAGE;
+        delete window.GAME_PAGE;
+        if (typeof mount !== "function") throw new Error("The page did not start.");
+        return mount;
+      });
+    }
+    return pages[id];
+  }
+  function fullNow() {
+    return (window.openai ? window.openai.displayMode : chatMode) === "fullscreen";
+  }
+  function canFull() {
+    return Boolean(window.openai ? window.openai.requestDisplayMode : mcp && chatModes.indexOf("fullscreen") >= 0);
+  }
+  function pageHeight(w) {
+    if (D.host === "web") return w < 560 ? 640 : Math.round(Math.min(720, Math.max(500, w * 0.5625)));
+    if (!fullNow()) return w < 560 ? 640 : 500;
+    // In full screen the frame is the screen; ChatGPT keeps its message box over the card and says what is left.
+    var max = window.openai ? Number(window.openai.maxHeight) : 0;
+    return max > 0 ? Math.min(max, window.innerHeight || max) : window.innerHeight;
+  }
+  function pagePlayer(g) {
+    app.innerHTML = '<div class="pagegame" aria-live="off"></div>';
+    var box = app.firstChild, live = null, gone = false, full = null;
+    var fit = function () {
+      if (gone) return;
+      var on = fullNow();
+      document.documentElement.classList.toggle("page-full", on);
+      box.style.height = pageHeight(box.clientWidth) + "px";
+      if (live && live.setFull && on !== full) live.setFull(on);
+      full = live ? on : null;
+      setTimeout(tellHeight, 0);
+    };
+    var failed = function (e) {
+      if (gone) return;
+      noPage[g.id] = true;
+      crashReport("game", e);
+      render();
+    };
+    window.addEventListener("resize", fit);
+    fit();
+    unpack(g.id).then(function (mount) {
+      if (gone) return;
+      live = mount(box, {
+        saved: loadSave(g.id),
+        save: function (d) { saveSave(g.id, JSON.parse(JSON.stringify(d))); },
+        best: function (score) { if (!(state.best[g.id] >= score)) saveBest(g.id, score); },
+        exit: D.single && D.host === "web" ? null : function () { state.view = "detail"; render(); },
+        say: D.host === "web" || oa() ? say : null,
+        setFull: canFull() ? function (on) {
+          try {
+            var p = oa().requestDisplayMode({ mode: on ? "fullscreen" : "inline" });
+            if (p && p.then) p.then(function (r) { if (r && r.mode) chatMode = r.mode; fit(); }, function () {});
+          } catch (e) {
+            /* the host decides */
+          }
+        } : null,
+        failed: failed,
+      });
+      fit();
+    }).catch(failed);
+    return {
+      page: g.id,
+      fit: fit,
+      destroy: function () {
+        gone = true;
+        window.removeEventListener("resize", fit);
+        document.documentElement.classList.remove("page-full");
+        if (live) live.destroy();
+      },
+    };
+  }
+
   function render() {
+    // A page game is not started again by a host that repeats the result it was opened with.
+    if (player && player.page && state.view === "play" && state.game === player.page && !noPage[player.page]) return;
     if (player) {
       player.destroy();
       player = null;
     }
     document.documentElement.setAttribute("data-mode", theme());
     var g = state.game && byId[state.game];
-    if (state.view === "play" && g) {
+    if (state.view === "play" && g && canPage(g)) {
+      player = pagePlayer(g);
+    } else if (state.view === "play" && g) {
       // The play screen is the game's layout: render(ctx) returns HTML with slots, and the live game's parts go in them.
       app.innerHTML = '<div class="playwrap lay" data-theme="' + esc(g.theme) + '" data-layout="' + esc(g.layout) + '"><div data-lay-root></div><div class="lay-parts" hidden><div data-player></div></div></div>';
       play.root = app.querySelector("[data-lay-root]");
@@ -435,7 +549,7 @@
       player = RT.player(app.querySelector("[data-player]"), {
         root: app.querySelector(".playwrap"),
         factory: GAMES[g.id],
-        data: typeof GAME_DATA !== "undefined" && typeof GAME_DATA[g.id] === "string" ? GAME_DATA[g.id] : "",
+        data: typeof GAME_DATA !== "undefined" && typeof GAME_DATA[g.id] === "string" && !g.page ? GAME_DATA[g.id] : "",
         images: typeof GAME_IMAGES !== "undefined" && GAME_IMAGES[g.id] ? Object.assign({}, GAME_IMAGES[g.id], typeof GAME_BRAND_IMAGES !== "undefined" ? GAME_BRAND_IMAGES : null) : (typeof GAME_BRAND_IMAGES !== "undefined" ? GAME_BRAND_IMAGES : null),
         brand: typeof GAME_BRAND !== "undefined" ? GAME_BRAND : null,
         name: g.name,
@@ -602,6 +716,7 @@
         // The frame changed: in full screen the height ChatGPT allows, back in the chat the card's own.
         setTimeout(tellHeight, 0);
       }
+      if (player && player.fit) player.fit();
       if (gl.toolOutput) receive(gl.toolOutput);
       else if ("theme" in gl && state.view !== "play") render();
     }, { passive: true });
@@ -620,6 +735,11 @@
       return;
     }
     if (m.method === "ui/notifications/host-context-changed") {
+      if (m.params && m.params.availableDisplayModes) chatModes = m.params.availableDisplayModes;
+      if (m.params && m.params.displayMode) {
+        chatMode = m.params.displayMode;
+        if (player && player.fit) player.fit();
+      }
       if (mcp && m.params && m.params.theme) {
         mcp.theme = m.params.theme === "light" ? "light" : "dark";
         if (state.view !== "play") render();
@@ -633,8 +753,11 @@
   render();
   phoneFull();
   if (!window.openai && D.host !== "web" && window.parent !== window) {
-    request("ui/initialize", { appInfo: { name: D.site.name + " card", version: "1.0.0" }, appCapabilities: {}, protocolVersion: "2026-01-26" }).then(function (init) {
+    request("ui/initialize", { appInfo: { name: D.site.name + " card", version: "1.0.0" }, appCapabilities: D.games.some(function (g) { return g.page; }) ? { availableDisplayModes: ["inline", "fullscreen"] } : {}, protocolVersion: "2026-01-26" }).then(function (init) {
       mcp = mcpHost(init);
+      var hc = (init && init.hostContext) || {};
+      chatModes = hc.availableDisplayModes || [];
+      chatMode = hc.displayMode || "";
       post({ method: "ui/notifications/initialized" });
       if (state.view !== "play") render();
       try {
