@@ -85,14 +85,44 @@ test("the repository's games all pass and make a bundle", () => {
   assert.ok(b.featured.length >= 1);
 });
 
-test("the MCP server sends a newer client on to initialize, and reads a card under an address from before the card changed", async () => {
+test("the MCP server speaks the version with no initialize as well as the older ones, and reads a card under an address from before the card changed", async () => {
   const b = bundle(root);
   for (const scope of [{ kind: "directory" }, { kind: "game", gameId: "cargo-drop" }]) {
     const s = createServer(b, scope);
-    // A client of protocol 2026-07-28 asks discover first. An answer would say this server speaks that version.
-    const d = (await s.handle({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).body;
-    assert.equal(d.error.code, -32601);
-    assert.equal(d.result, undefined);
+    // Protocol 2026-07-28: ChatGPT asks discover first, and gives up unless the answer lists that version.
+    const V = "2026-07-28";
+    const ask = (method, params = {}, v = V) => s.handle({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": v } } }, { userAgent: "openai-mcp/1.0.0" });
+    const d = (await ask("server/discover")).body.result;
+    assert.equal(d.supportedVersions[0], V);
+    assert.ok(d.supportedVersions.includes("2025-06-18"));
+    assert.ok(d.capabilities.tools && d.capabilities.resources && d.instructions);
+    // Every answer says that it is complete and who gave it, and the ones a client may keep say for how long.
+    const { tools } = (await ask("tools/list")).body.result;
+    const card = tools[0]._meta["openai/outputTemplate"];
+    for (const [method, params, kept] of [["server/discover", {}, true], ["tools/list", {}, true], ["resources/list", {}, true], ["resources/templates/list", {}, true], ["resources/read", { uri: card }, true], ["tools/call", { name: tools[0].name, arguments: {} }, false]]) {
+      const r = await ask(method, params);
+      assert.equal(r.status, 200, method);
+      assert.equal(r.body.result.resultType, "complete", method);
+      assert.ok(r.body.result._meta["io.modelcontextprotocol/serverInfo"].name, method);
+      assert.equal(Number.isInteger(r.body.result.ttlMs), kept, method);
+      assert.equal(r.body.result.cacheScope, kept ? "private" : undefined, method);
+    }
+    assert.equal((await ask("tools/call", { name: tools[0].name, arguments: {} })).body.result._meta["openai/outputTemplate"], card);
+    // Its errors: a version not spoken here, a method not known (ping went with initialize), a card not found.
+    const no = await ask("tools/list", {}, "2099-01-01");
+    assert.deepEqual([no.status, no.body.error.code, no.body.error.data.requested, no.body.error.data.supported[0]], [400, -32022, "2099-01-01", V]);
+    for (const method of ["ping", "prompts/list"]) {
+      const r = await ask(method);
+      assert.deepEqual([r.status, r.body.error.code], [404, -32601], method);
+    }
+    assert.equal((await ask("resources/read", { uri: "file:///etc/passwd" })).body.error.code, -32602);
+    // The older versions are answered as before: initialize never settles on the new one, and nothing is added.
+    const init = await s.handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: V } });
+    assert.equal(init.body.result.protocolVersion, "2025-06-18");
+    const old = await s.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+    assert.deepEqual(Object.keys(old.body.result), ["tools"]);
+    const unknown = await s.handle({ jsonrpc: "2.0", id: 1, method: "prompts/list" });
+    assert.deepEqual([unknown.status, unknown.body.error.code], [200, -32601]);
     const stem = scope.gameId ?? "directory";
     for (const old of [`ui://games/${stem}-old123.html`, `ui://games/${stem}-old123.app.html`]) {
       const c = (await s.handle({ jsonrpc: "2.0", id: 2, method: "resources/read", params: { uri: old } })).body.result.contents[0];
