@@ -69,6 +69,7 @@ framework/           the runtime, the kit, the standard themes and layouts, the 
   game.schema.json     the fields of game.json (editors offer them as you type)
 catalog/featured.json the games the directory features (maintainers)
 plugins/<id>.json    standalone gaming plug-ins other developers host, listed in the directory
+standalone/<id>/     the source of plug-ins that need more than the kit allows, each on a server of its own
 scripts/             npm run new | dev | check | catalog
 docs/                guides: artwork, standalone plug-ins, publishing
 ```
