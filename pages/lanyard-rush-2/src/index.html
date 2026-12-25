@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lanyard Rush 2.0</title>
+<meta name="claude:search" content="A 3D roller coaster game: ride the front seat of a launch coaster through a conference park, lean through lane gates, throw your hands up on the drops and duel a rival train. Three rides (golden hour expo, neon harbour, snowy summit), endless laps, a garage of trains, and front seat, chase and cinematic cameras.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>html,body,#game{margin:0;height:100%;overflow:hidden;background:#2a2f5c}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="game"><claude-share slot="share"></claude-share></div>
+<script type="module">
+import { mount } from "./js/game.js";
+const font = (f) => `url(fonts/${f}.woff2)`;
+mount(document.getElementById("game"), { fonts: [["Dela Gothic One", "400", font("dela-gothic-one")], ["Figtree", "500", font("figtree-500")], ["Figtree", "700", font("figtree-700")]] });
+</script>
+</body>
+</html>

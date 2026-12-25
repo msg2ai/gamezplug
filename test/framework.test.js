@@ -2195,10 +2195,10 @@ test("page games: only a game the framework names may hold a page, and only the 
 });
 
 test("page games: the built page matches its sources and unpacks to the script the card runs", async () => {
-  const { sourceHash } = await import("../pages/canyon-glide-2/source-hash.mjs");
   for (const id of Object.keys(PAGE_GAMES)) {
+    const { sourceHash } = await import(`../pages/${id}/source-hash.mjs`);
     const [head, body] = readFileSync(resolve(root, "games", id, "data.txt"), "utf8").split("\n");
-    if (id === "canyon-glide-2") assert.equal(head, "gamezplug-page 1 " + sourceHash(), "run npm run build in pages/canyon-glide-2");
+    assert.equal(head, "gamezplug-page 1 " + sourceHash(), "run npm run build in pages/" + id);
     const js = gunzipSync(Buffer.from(body, "base64")).toString("utf8");
     assert.match(js, /window\.GAME_PAGE=/);
     assert.doesNotThrow(() => new vm.Script(js));
