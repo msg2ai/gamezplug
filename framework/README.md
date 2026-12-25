@@ -137,7 +137,11 @@ step: function (s, input) {
 
 A colour is a hex colour (`#ffcf5a`, `#ffcf5a80`) or a theme colour by name: `bg`, `card`, `card2`, `line`, `fg`,
 `muted`, `a1`, `a2`, `ink`. Theme colours follow the player's light or dark mode; `ctx.mode` says which, for your own
-hex colours. `kit.shape` builds every shape: `shape.glow(x, y, r, colour, strength)`, `shape.grad(x, y, w, h, top, bottom,
+hex colours. A `grad` or a `glow` takes either kind, mixed as you like: a theme colour is looked up first, in the mode
+the player is in, and the fade runs between the two colours that gives. So a `grad` from `bg` to `a1` changes with the
+theme and with light and dark mode, and is the same on the board and in the first picture. To fade to nothing, end on
+the same hex colour with `00` after it (`#ffcf5a` to `#ffcf5a00`); a theme colour cannot be made see-through.
+`kit.shape` builds every shape: `shape.glow(x, y, r, colour, strength)`, `shape.grad(x, y, w, h, top, bottom,
 radius)`, `shape.image(name, x, y, w, h, alpha, part)`.
 
 ### Scenes: skies, light and weather
@@ -181,7 +185,7 @@ countdowns (`timer(s, key, seconds)`, `tick(s, key)`, `secondsLeft(s, key)`), an
 games), `pixel` (sprites written as text), `rules` (grid puzzles as rewrite rules), `story` (interactive fiction)
 and `d3` (3D). Smaller parts, in the table below: `music`, `tween`, `path`, `cells`, `think`, `cards`, `balls`
 and `ui`; 2.4 adds `days`, `words` and `part` (word lists, levels and daily puzzles, below). 2.5 adds `scene` and `bot`.
-2.6 adds `three`: 3D painted by WebGL, with models from Blender. `kit.version` is 2.6.
+2.6 adds `three`: 3D painted by WebGL, with models from Blender. 2.7 gives `d3` a sky, lamps, glowing meshes and shadows. `kit.version` is 2.7.
 
 | Part | For | What it gives |
 | --- | --- | --- |
@@ -404,8 +408,8 @@ var faces = kit.d3.render(cam, [
   kit.d3.box(s.x, 0.5, 0, 1, 1, 1, "#5fd4ff"),        // the player
   kit.d3.sphere(0, 0.6, 12, 0.4, "#ffd84a", { detail: 1 }),
   kit.d3.sprite(0, 1.7, 12, { text: "+5", size: 0.7, colour: "#ffd84a" }),   // a label over it
-], { fog: "#1e2742", fogStart: 20, fogEnd: 58 });
-return [["rect", 0, 0, 240, 320, "#141a2e"]].concat(faces);
+], { fog: "#34406e", fogStart: 20, fogEnd: 58 });
+return kit.d3.sky(cam, { sky: "#0b1024", horizon: "#34406e", ground: "#141a2e" }).concat(faces);
 ```
 
 - **Axes:** x to the right, y up, z away from a camera with yaw 0. A camera has x, y, z, `yaw` (turn right),
@@ -417,11 +421,24 @@ return [["rect", 0, 0, 240, 320, "#141a2e"]].concat(faces);
   `ring(x, y, z, r, thickness, colour)` (an upright hoop), and `mesh(points, faces, colour, options)` for your own
   models (`twoSided: true` for flat ones, `convex: true` for closed convex solids).
 - **Sprites:** `sprite(x, y, z, what, { px, layer })` is a flat thing that always faces the camera, scaled by its
-  distance and sorted in among the faces. `what` is a circle `{ circle: radius, colour }` (a see-through colour such as
-  `#ffd84a40` makes a glow), a label `{ text, size, colour, align }` or one of the game's pictures
+  distance and sorted in among the faces. `what` is a circle `{ circle: radius, colour }`, a soft light
+  `{ glow: radius, colour, strength }` (fog dims it), a label `{ text, size, colour, align }` or one of the game's pictures
   `{ image: name, w, h, opacity, sx, sy, sw, sh }`. Sizes are in the world's units; `px: true` keeps them in board units
   at any distance. A label that would be smaller than 4 on the board is left out. Fog does not reach pictures.
 - **Lines:** `line(x1, y1, z1, x2, y2, z2, colour, width, { px, layer })`, cut where it passes behind the camera.
+- **Sky:** `sky(camera, { sky, horizon, ground })` is the backdrop, as one or two `grad` shapes to put before what
+  `render` returns. It follows the camera's pitch and `horizon`. Give the horizon the colour of the fog and the far end
+  of the scene melts into it. Theme colours work here too.
+- **Lamps:** `lamp(x, y, z, colour, reach, power)` is a light at a point that fades to nothing at `reach` (8 unless
+  given; `power` 1). Pass a list as render's `lamps`; the four nearest the camera light the scene, on top of `light` and
+  `ambient`. A face gets one colour, so a face much wider than the lamp reaches (a floor in one piece) is left unlit.
+- **Glowing and round things:** `emissive: true` on a mesh paints it at full brightness whatever the light (a lamp,
+  lava, a pickup); only fog changes it. It lights nothing by itself: add a `lamp` and a `glow` sprite at its place.
+  `smooth: true` wraps the light round a mesh, so the faces of a ball or a cylinder darken gently all the way to the far
+  side instead of stopping halfway. It costs no extra shapes.
+- **Shadows:** `shadow(mesh, { ground, strength, colour, layer })` is a soft dark blob on the ground under a mesh, a
+  little wider than the mesh and fainter the higher it is; `shadow(x, y, z, r, options)` puts one under a thing of radius `r` where you say, at height
+  `y`. It is on layer -0.5: put the floor on layer -1 or lower, or the floor covers it. Two faces each.
 - **What paints over what:** things are sorted by layer, then by the average distance of their points. `layer` (0
   unless given) works on every mesh, sprite and line: a lower one is painted first, so a floor with `layer: -1` never
   covers what stands on it. Without a layer, give a long floor `rows`: it is cut into strips along z, each sorted and
@@ -430,8 +447,9 @@ return [["rect", 0, 0, 240, 320, "#141a2e"]].concat(faces);
   ring, and a big face beside a small one can paint in the wrong order. Keep things apart, cut big faces up, or use
   layers. For scenes that need more, see [3D by WebGL](#3d-by-webgl).
 - **render options:** `light` (the way light comes from, `[x, y, z]`), `ambient` (0 to 1), `fog` (a hex colour),
-  `fogStart`, `fogEnd`, `maxFaces` (at most 3,000), `stats` (an object that gets the counts `asked`, `culled` and
-  `painted` added to it). Shading and fog need hex colours; a theme colour is painted flat.
+  `fogStart`, `fogEnd`, `lamps`, `maxFaces` (at most 3,000), `stats` (an object that gets the counts `asked`, `culled` and
+  `painted` added to it). Shading, lamps and fog need hex colours (see-through ones too); a theme colour is painted
+  flat.
 - **Also:** `project(camera, x, y, z)` gives `[x, y, depth]` on the board (or null behind the camera), for shadows,
   labels and markers; `tint(colour, t)` and `mix(a, b, t)` for hex colours.
 - **Budget:** a frame is still at most 4,000 shapes. Low-poly scenes of a few hundred faces play smoothly on a phone;

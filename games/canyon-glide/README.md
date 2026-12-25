@@ -12,4 +12,4 @@ Gold rings earn 100 points. Every fifth gate also offers a smaller cyan ring wor
 
 From the GamezPlug root, run `npm run dev` and visit http://localhost:8787/play/canyon-glide. Validate with `npm run check -- games/canyon-glide`.
 
-The canyon, gates, vapour trail and glider are one `kit.d3` scene: meshes, lines and sprites, with layers for what paints over what. The sky and the panels are flat shapes. No external assets or runtime dependencies are needed beyond the existing framework. The cover is rendered from the game. MIT license.
+The canyon, gates, vapour trail and glider are one `kit.d3` scene: meshes, lines and sprites, with layers for what paints over what. The sky is two gradients, the sun's light is a glow, and the panels are flat shapes. No external assets or runtime dependencies are needed beyond the existing framework. The cover is rendered from the game. MIT license.

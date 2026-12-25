@@ -405,6 +405,84 @@ test("the 3D kit paints a lower layer first, cuts a plane into rows, and moves t
   assert.equal(d3.project(d3.camera({ width: 240, height: 320, horizon: 90 }), 0, 0, 9)[1], 90);
 });
 
+test("the 3D kit's sky is one or two gradients that meet at the horizon and follow the pitch", async () => {
+  const d3 = await kitD3();
+  const at = (o) => d3.camera({ width: 240, height: 320, ...o });
+  const paint = { sky: "#000011", horizon: "a1", ground: "#112200" };
+  const sky = (o) => plain(d3.sky(at(o), paint));
+  assert.deepEqual(sky({}), [["grad", 0, 0, 240, 160, "#000011", "a1"], ["grad", 0, 159, 240, 161, "a1", "#112200"]]);
+  for (const o of [{}, { horizon: 90 }, { pitch: 0.2 }, { pitch: -0.3, yaw: 2 }, { pitch: 1.2 }, { pitch: -1.2 }, { pitch: Math.PI / 2 }, { pitch: -Math.PI / 2 }, { pitch: 0.5, horizon: 0 }]) {
+    const list = sky(o);
+    assert.ok(list.length >= 1 && list.length <= 2 && list.flat().every((v) => typeof v !== "number" || Number.isFinite(v)));
+    // No bare board above, below or between.
+    assert.ok(list[0][2] <= 0 && list.at(-1)[2] + list.at(-1)[4] >= 320, JSON.stringify([o, list]));
+    if (list.length === 2) assert.ok(list[0][2] + list[0][4] > list[1][2]);
+  }
+  // The horizon is where things far away at the camera's height are.
+  const up = at({ pitch: 0.2 });
+  const [first] = d3.sky(up, paint);
+  assert.ok(Math.abs(first[2] + first[4] - d3.project(up, 0, 0, 1000)[1]) < 0.11);
+  assert.deepEqual(sky({ pitch: 1.2 }).map((s) => s[6]), ["a1"], "looking up there is only sky");
+  assert.deepEqual(sky({ pitch: -1.2 }).map((s) => s[6]), ["#112200"], "looking down there is only ground");
+});
+
+test("the 3D kit lights faces with lamps, leaves an emissive mesh bright and wraps light round a smooth one", async () => {
+  const d3 = await kitD3();
+  const cam = d3.camera({ width: 240, height: 320 });
+  const wall = (o, colour = "#808080") => d3.mesh([[-1, -1, 5], [1, -1, 5], [1, 1, 5], [-1, 1, 5]], [[0, 1, 2, 3]], colour, { twoSided: true, ...o });
+  const dark = { ambient: 0.2, light: [0, 0, 1] };
+  const seen = (m, o) => d3.render(cam, [m], { ...dark, ...o })[0][1];
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  assert.equal(seen(wall()), "#1a1a1a");
+  // A red lamp in front adds red only, less from further off, and nothing past its reach or from behind.
+  const near = rgb(seen(wall(), { lamps: [d3.lamp(0, 0, 4, "#ff0000", 5)] }));
+  const far = rgb(seen(wall(), { lamps: [d3.lamp(0, 0, 2, "#ff0000", 5)] }));
+  assert.ok(near[0] > far[0] && far[0] > 0x1a && near[1] === 0x1a && near[2] === 0x1a);
+  assert.equal(seen(wall(), { lamps: [d3.lamp(0, 0, -1, "#ff0000", 5)] }), "#1a1a1a");
+  assert.equal(seen(wall(), { lamps: [d3.lamp(0, 0, 6, "#ff0000", 5)] }), "#1a1a1a");
+  // A face much wider than the lamp reaches is left alone, and only the four lamps nearest the camera count.
+  assert.equal(seen(wall(), { lamps: [d3.lamp(0, 0, 4.5, "#ff0000", 1)] }), "#1a1a1a");
+  const dull = [0, 1, 2, 3].map((i) => d3.lamp(0, 0, i / 10, "#000000", 9));
+  assert.equal(seen(wall(), { lamps: [d3.lamp(0, 0, 4, "#ff0000", 5), ...dull] }), "#1a1a1a");
+  assert.equal(d3.maxLamps, 4);
+  // Emissive: its own colour whatever the light, faded by fog alone. A see-through colour keeps its alpha.
+  assert.equal(seen(wall({ emissive: true }), { lamps: [d3.lamp(0, 0, 4, "#ff0000", 5)] }), "#808080");
+  assert.equal(seen(wall({ emissive: true }), { fog: "#000000", fogStart: 1, fogEnd: 4 }), "#000000");
+  assert.equal(seen(wall({}, "#80808040")), "#1a1a1a40");
+  // Smooth: more steps of shade round a ball, for the same faces.
+  const shades = (o) => d3.render(cam, [d3.sphere(0, 0, 5, 1, "#ffffff", o)], { light: [1, 0, 0.3] }).map((s) => s[1]);
+  const flat = shades({}), smooth = shades({ smooth: true });
+  assert.equal(flat.length, smooth.length);
+  assert.ok(new Set(smooth).size > new Set(flat).size);
+  // A glow sprite is a glow shape, dimmed by the fog.
+  const glow = (o) => plain(d3.render(cam, [d3.sprite(0, 0, 5, { glow: 1, colour: "a1", strength: 0.8 })], o));
+  const [g] = glow({});
+  assert.deepEqual([g[0], g[4], g[5]], ["glow", "a1", 0.8]);
+  assert.equal(glow({ fog: "#000000", fogStart: 0, fogEnd: 10 })[0][5], 0.4);
+  assert.equal(glow({ fog: "#000000", fogStart: 1, fogEnd: 5 }).length, 0);
+});
+
+test("the 3D kit puts a blob shadow under a mesh, over the floor, fainter the higher it is", async () => {
+  const d3 = await kitD3();
+  const cam = d3.camera({ y: 3, z: -6, pitch: -0.3, width: 240, height: 320 });
+  const ball = (y) => d3.sphere(1, y, 2, 0.5, "#ff0000");
+  const alpha = (m) => (m.c ? parseInt(m.c.slice(7), 16) : 0);
+  const low = d3.shadow(ball(0.5)), high = d3.shadow(ball(2.5));
+  assert.ok(low.p.every((p) => p[1] === 0 && Math.hypot(p[0] - 1, p[2] - 2) < 0.9));
+  assert.ok(alpha(low) > alpha(high) && alpha(high) > 0);
+  assert.deepEqual(plain(d3.shadow(ball(20))), [], "too high to see");
+  assert.ok(d3.shadow(ball(2.5), { ground: 2 }).p.every((p) => p[1] === 2));
+  const own = d3.shadow(3, 1, 4, 2, { colour: "#102030", layer: 5 });
+  assert.deepEqual(plain(own.at), [3, 1, 4]);
+  assert.ok(own.c.startsWith("#102030") && own.layer === 5);
+  // The floor first, then the two discs of the shadow, then the ball, in whatever order they are listed.
+  const list = d3.render(cam, [ball(0.5), low, d3.shadow(ball(20)), d3.plane(0, 0, 0, 10, 40, "a1", { layer: -1 })]);
+  assert.deepEqual(plain(list).slice(0, 3).map((s) => s[1]), ["a1", low.c, low.c]);
+  assert.ok(list.length > 3 && list.slice(3).every((s) => /^#[0-9a-f]{2}0000$/.test(s[1])));
+  // Fog takes a shadow too.
+  assert.ok(d3.render(cam, [low], { fog: "#ffffff", fogStart: 0, fogEnd: 1 }).every((s) => s[1].startsWith("#ffffff")));
+});
+
 test("the 3D template makes a game that passes", async () => {
   const fs = await import("node:fs");
   const code = fs.readFileSync(resolve(root, "templates/3d/game.js"), "utf8");
@@ -415,6 +493,17 @@ test("the 3D template makes a game that passes", async () => {
   assert.ok(played.report.faces > 20 && played.report.culled >= 0 && played.report.culled < played.report.faces);
   assert.equal(playProblems(fs.readFileSync(resolve(root, "templates/arcade/game.js"), "utf8"), kitJs).report.faces, undefined);
   assert.deepEqual(svgProblems(fs.readFileSync(resolve(root, "templates/3d/cover.svg"), "utf8")), []);
+  // It shows a gradient sky, a shining gem with a glow, and shadows, in both modes.
+  for (const mode of ["dark", "light"]) {
+    const { factory, kit } = checks.loadGame(code, kitJs);
+    const game = factory({ mode, kit });
+    const s = game.start(() => 0.5);
+    s.things = [{ gem: true, lane: 0, z: 6 }, { gem: false, lane: 2, z: 8 }];
+    const list = plain(game.draw(s));
+    assert.equal(list[0][0], "grad");
+    assert.equal(list.filter((c) => c[0] === "glow").length, 1);
+    assert.equal(list.filter((c) => c[0] === "poly" && /^#[0-9a-f]{8}$/.test(c[1])).length, 6, "two discs under each of three things");
+  }
 });
 
 test("effects stay in the state, age, are capped and draw valid shapes", async () => {
@@ -458,8 +547,8 @@ test("sounds are numbered, capped, known to the runtime and nothing else", async
   vm.runInContext(fs.readFileSync(resolve(root, "framework/runtime.js"), "utf8"), box);
   const { GamesKit: kit, GamesRuntime: rt } = box;
   assert.deepEqual([...kit.sounds].sort(), [...rt.sounds].sort());
-  assert.equal(kit.version, 2.6);
-  assert.equal(rt.version, 2.6);
+  assert.equal(kit.version, 2.7);
+  assert.equal(rt.version, 2.7);
   const s = {};
   kit.sfx(s, "no-such-sound");
   assert.equal(s.effects, undefined);
