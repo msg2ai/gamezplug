@@ -17,7 +17,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "2.0.2",
+  "version": "2.0.3",
   "license": "MIT",
   "instructions": {
     "goal": "Collect 30 or more rings across 45 gates and survive all three sectors.",

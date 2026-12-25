@@ -198,14 +198,8 @@ function game(ctx) {
     let sky = tone("#262558", "#241747", "#061233"),
       fog = tone("#ffac68", "#ff7391", "#6299ce"),
       mid = tone("#e96072", "#934a9d", "#253775");
-    for (let i = 0; i < 80; i++)
-      rect(
-        0,
-        i * 2,
-        400,
-        3.1,
-        i < 45 ? mix(sky, mid, i / 45) : mix(mid, fog, (i - 45) / 35),
-      );
+    // The second starts one unit into the first, so no gap shows between them.
+    a.push(["grad", 0, 0, 400, 90, sky, mid], ["grad", 0, 89, 400, 71, mid, fog]);
     for (let i = 0; i < 65; i++)
       dot(
         noise(i) * 400,
@@ -215,7 +209,7 @@ function game(ctx) {
       );
     let sun = 258 - cx * 4,
       sy = 103 + dusk * 18 - night * 49;
-    for (let i = 7; i > 0; i--) dot(sun, sy, 31 + i * 8, "#ffce8c13");
+    a.push(["glow", sun, sy, 90, "#ffce8c", 0.74]);
     dot(sun, sy, 32, mix("#fff7bb", "#e2ffff", night));
     for (let i = 0; i < 5; i++)
       rect(

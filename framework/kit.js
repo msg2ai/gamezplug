@@ -128,6 +128,7 @@
   // browser and the checker. Axes: x to the right, y up, z away from the camera when its yaw is 0.
 
   var D3_MAX_FACES = 3000;
+  var D3_MAX_LAMPS = 4;
   // Kept by name because the checker plays games in node:vm, where every look at a global such as Math is slow.
   var mSqrt = Math.sqrt, mMin = Math.min, mMax = Math.max, mAbs = Math.abs, mRound = Math.round, mCos = Math.cos, mSin = Math.sin;
   var toInt = parseInt;
@@ -198,7 +199,9 @@
    * or one colour per face (o.colours). Options: x, y, z (where it is), yaw, pitch, roll, scale; twoSided: true to show
    * both sides of every face (flat things); convex: true when the mesh is a convex solid (its faces then face out on
    * their own, whatever order their points are in); layer: a number, 0 unless given: a lower layer is painted first,
-   * however near it is (a floor under everything).
+   * however near it is (a floor under everything); emissive: true to paint it at full brightness whatever the light (a
+   * lamp, lava; fog still reaches it); smooth: true for light that wraps round it, so a ball or a cylinder darkens step
+   * by step all the way to its far side.
    */
   function mesh(points, faces, colour, o) {
     o = o || {};
@@ -210,11 +213,12 @@
       var x = p[i][0] - at[0], y = p[i][1] - at[1], z = p[i][2] - at[2];
       r = mMax(r, x * x + y * y + z * z);
     }
-    return { p: p, f: faces, c: colour, fc: o.colours || null, two: Boolean(o.twoSided), convex: Boolean(o.convex), at: at, r: mSqrt(r), layer: Number(o.layer) || 0 };
+    return { p: p, f: faces, c: colour, fc: o.colours || null, two: Boolean(o.twoSided), convex: Boolean(o.convex), at: at, r: mSqrt(r), layer: Number(o.layer) || 0, emissive: Boolean(o.emissive), smooth: Boolean(o.smooth) };
   }
   /**
    * A flat thing at a point in the world that always faces the camera, scaled by its distance and sorted in among the
-   * faces. what is one of { circle: radius, colour }, { text, size, colour, align } and { image: name, w, h, opacity,
+   * faces. what is one of { circle: radius, colour }, { glow: radius, colour, strength } (a soft light that
+   * fades to nothing at its edge), { text, size, colour, align } and { image: name, w, h, opacity,
    * sx, sy, sw, sh } (one of the game's pictures). Sizes are in the world's units, or board units at any distance with
    * o.px: true. Options: px, layer.
    */
@@ -321,6 +325,48 @@
     }
     return mesh(pts, faces, colour, extend(o, { x: x, y: y, z: z, twoSided: true }));
   }
+  var BLOB = [];
+  for (var bi = 0; bi < 24; bi++) BLOB.push([mCos((bi * Math.PI) / 6), mSin((bi * Math.PI) / 6), bi < 12 ? 1.6 : 1.2]);
+  var BLOB_F = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]];
+  /**
+   * A dark blob on the ground under a thing: shadow(mesh, o), a little wider than the mesh and fainter the higher it is, or
+   * shadow(x, y, z, r, o) at height y. Options: ground (the ground's height under a mesh, 0), strength (0 to 1, 0.45),
+   * colour (a hex colour, black) and layer (-0.5: over a floor on layer -1, under everything on layer 0).
+   */
+  function shadow(m, y, z, r, o) {
+    var x = m, rx = Number(r) || 0, rz = rx, fade = 1;
+    if (m && m.p) {
+      o = y || {};
+      y = Number(o.ground) || 0;
+      var x1 = Infinity, x2 = -Infinity, z1 = Infinity, z2 = -Infinity, low = Infinity;
+      for (var i = 0; i < m.p.length; i++) {
+        var p = m.p[i];
+        x1 = mMin(x1, p[0]); x2 = mMax(x2, p[0]);
+        z1 = mMin(z1, p[2]); z2 = mMax(z2, p[2]);
+        low = mMin(low, p[1]);
+      }
+      x = (x1 + x2) / 2;
+      z = (z1 + z2) / 2;
+      rx = (x2 - x1) / 2;
+      rz = (z2 - z1) / 2;
+      // Gone when the mesh is eight times its own half-width up.
+      fade = 1 - mMax(0, low - y) / (8 * mMax(rx, rz) || 1);
+    }
+    o = o || {};
+    var strength = clamp(o.strength === undefined ? 0.45 : Number(o.strength) || 0, 0, 1) * fade;
+    // Nothing to see: an empty list, which render takes like any other.
+    if (!(strength > 0) || !(rx > 0 || rz > 0)) return [];
+    // Two discs, one on the other, make a soft edge; together they are as dark as asked.
+    var v = rgb(o.colour) || [0, 0, 0];
+    var a = mRound((1 - mSqrt(1 - strength)) * 255).toString(16);
+    return mesh(BLOB.map(function (q) {
+      return [q[0] * q[2] * rx, 0, q[1] * q[2] * rz];
+    }), BLOB_F, hex(v[0], v[1], v[2]) + (a.length < 2 ? "0" + a : a), { x: Number(x) || 0, y: Number(y) || 0, z: Number(z) || 0, twoSided: true, emissive: true, layer: o.layer === undefined ? -0.5 : o.layer });
+  }
+  /** A light at a point, for render's lamps: its colour fades to nothing at `reach`. The same as kit.three.lamp. */
+  function lamp3(x, y, z, colour, reach, power) {
+    return [Number(x) || 0, Number(y) || 0, Number(z) || 0, rgb(colour) ? colour : "#ffffff", mMax(0.01, Number(reach) || 8), clamp(power === undefined ? 1 : Number(power) || 0, 0, 8)];
+  }
   function extend(a, b) {
     var out = {};
     var k;
@@ -367,6 +413,31 @@
   function r1(n) {
     return mRound(n * 10) / 10;
   }
+  /**
+   * The backdrop of a camera, as one or two "grad" shapes to paint before the scene: from sky down to horizon,
+   * and the ground from horizon down to ground (the horizon's colour unless given). It follows the camera's pitch. Any
+   * colour will do, a theme colour too (it is not called top, a word the checker keeps out of games); the horizon in the colour of the fog hides where the scene ends.
+   */
+  function sky(cam, o) {
+    o = o || {};
+    var v = viewOf(cam), W = cam.width, H = cam.height;
+    var high = o.sky || "bg", low = o.horizon || high, ground = o.ground || low;
+    // Where the horizon is on the board. Looking straight up or down, it is far off it.
+    var y = v.cp > 0.01 ? v.h + (v.f * v.sp) / v.cp : v.sp > 0 ? Infinity : -Infinity;
+    y = r1(clamp(y, -50 * H, 50 * H));
+    var out = [];
+    // The whole fade is as tall as the sky (or the ground) is when the camera looks straight ahead.
+    if (y > 0) {
+      var from = r1(mMin(0, y - mMax(1, v.h)));
+      out.push(["grad", 0, from, W, r1(y - from), high, low]);
+    }
+    if (y < H) {
+      // One unit up into the sky, which is the same colour there, so no gap shows between the two.
+      var to = r1(mMax(H, y + mMax(1, H - v.h)));
+      out.push(["grad", 0, r1(y - 1), W, r1(to - y + 1), low, ground]);
+    }
+    return out;
+  }
   /** Whether a ball (its middle as the camera sees it) is wholly outside what the camera sees. */
   function ballOut(cam, v, q, r) {
     if (q[2] + r < cam.near || q[2] - r > cam.far) return true;
@@ -383,8 +454,8 @@
 
   /**
    * What the camera sees of the meshes, sprites and lines, as shapes from far to near ("poly" for faces; "circle",
-   * "text", "image" and "line" for the rest). Options: light ([x, y, z], the way light comes from), ambient (0 to 1, how
-   * bright a face in shadow is), fog (a hex colour things fade into), fogStart and fogEnd (distances), maxFaces.
+   * "glow", "text", "image" and "line" for the rest). Options: light ([x, y, z], the way light comes from), ambient (0 to
+   * 1, how bright a face in shadow is), lamps (a list of kit.d3.lamp: the 4 nearest the camera light the faces), fog (a hex colour things fade into), fogStart and fogEnd (distances), maxFaces.
    * Shading and fog work on hex colours; a theme colour name is painted as it is. stats: an object to add this render's
    * counts to: asked (faces, sprites and lines in the scene), culled (those out of view) and painted.
    */
@@ -396,6 +467,17 @@
     var fogEnd = o.fogEnd === undefined ? cam.far : Number(o.fogEnd);
     var fogStart = o.fogStart === undefined ? fogEnd * 0.5 : Number(o.fogStart);
     var max = mMin(D3_MAX_FACES, Number(o.maxFaces) || D3_MAX_FACES);
+    var lamps = (Array.isArray(o.lamps) ? o.lamps : []).filter(Array.isArray).map(function (l) {
+      l = lamp3(l[0], l[1], l[2], l[3], l[4], l[5]);
+      var c = rgb(l[3]), x = l[0] - cam.x, y = l[1] - cam.y, z = l[2] - cam.z;
+      return { x: l[0], y: l[1], z: l[2], r: (c[0] / 255) * l[5], g: (c[1] / 255) * l[5], b: (c[2] / 255) * l[5], reach: l[4], d: x * x + y * y + z * z };
+    });
+    if (lamps.length > D3_MAX_LAMPS) {
+      lamps.sort(function (x, y) {
+        return x.d - y.d;
+      });
+      lamps.length = D3_MAX_LAMPS;
+    }
     var faces = [];
     var list = [];
     (Array.isArray(meshes) ? meshes : [meshes]).forEach(function add(m) {
@@ -410,6 +492,33 @@
       var alpha = /^#[0-9a-f]{8}$/i.test(col) ? col.slice(7) : "";
       var solid = alpha ? col.slice(0, 7) : col;
       return rgb(solid) ? mix(solid, o.fog, (depth - fogStart) / (fogEnd - fogStart)) + alpha : col;
+    }
+    /** Adds to `sum` the light the lamps give a face: its points, and its normal towards the side that is seen. */
+    function lampLight(sum, m, idx, nx, ny, nz) {
+      var x = 0, y = 0, z = 0, i, n = idx.length, wide = 0;
+      for (i = 0; i < n; i++) {
+        x += m.p[idx[i]][0] / n;
+        y += m.p[idx[i]][1] / n;
+        z += m.p[idx[i]][2] / n;
+      }
+      for (i = 0; i < n; i++) {
+        var ex = m.p[idx[i]][0] - x, ey = m.p[idx[i]][1] - y, ez = m.p[idx[i]][2] - z;
+        wide = mMax(wide, ex * ex + ey * ey + ez * ez);
+      }
+      for (i = 0; i < lamps.length; i++) {
+        var L = lamps[i];
+        // A face much wider than the lamp reaches would be one flat patch of light with a hard edge, so it gets none.
+        if (wide > L.reach * L.reach * 0.25) continue;
+        var dx = L.x - x, dy = L.y - y, dz = L.z - z;
+        var far = mSqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+        var fall = 1 - far / L.reach;
+        var hit = nx * dx + ny * dy + nz * dz;
+        if (fall <= 0 || hit <= 0) continue;
+        hit = (hit / far) * fall * fall;
+        sum[0] += L.r * hit;
+        sum[1] += L.g * hit;
+        sum[2] += L.b * hit;
+      }
     }
     function put(m, depth, shape) {
       // Depths that differ only by rounding count as equal, so things in one plane keep the order they were given in.
@@ -432,6 +541,12 @@
         // The runtime paints no text smaller than 4, so smaller text would stop shrinking: it is left out instead.
         if (size < 4 || boxOut(cam, x - long, y - size, x + long, y + size)) return false;
         put(m, q[2], ["text", r1(x), r1(y), String(w.text), fogged(w.colour || "fg", q[2]), r1(size), w.align || "center"]);
+      } else if (w.glow !== undefined) {
+        var gr = (Number(w.glow) || 0) * k;
+        // Fog takes a light's strength, not its colour.
+        var gs = (w.strength === undefined ? 1 : clamp(Number(w.strength) || 0, 0, 1)) * (o.fog && fogEnd > fogStart ? 1 - clamp((q[2] - fogStart) / (fogEnd - fogStart), 0, 1) : 1);
+        if (!(gr > 0) || !(gs > 0) || boxOut(cam, x - gr, y - gr, x + gr, y + gr)) return false;
+        put(m, q[2], ["glow", r1(x), r1(y), mMax(0.1, r1(gr)), w.colour || "fg", mRound(gs * 100) / 100]);
       } else {
         var r = (Number(w.circle) || 0) * k;
         if (!(r > 0) || boxOut(cam, x - r, y - r, x + r, y + r)) return false;
@@ -527,15 +642,28 @@
           culled++;
           continue;
         }
-        var lit = n[0] * light[0] + n[1] * light[1] + n[2] * light[2];
-        if (m.two && !facing) lit = -lit;
-        var shade = amb + (1 - amb) * mMax(0, lit);
         var col = (m.fc && m.fc[fi]) || m.c;
+        // A see-through colour (#rrggbbaa) is lit and fogged like any other, and stays as see-through as it was.
+        var alpha = "";
+        if (typeof col === "string" && col.length === 9) {
+          alpha = col.slice(7);
+          col = col.slice(0, 7);
+        }
         var rc = rgb(col);
         if (rc) {
-          col = hex(rc[0] * shade, rc[1] * shade, rc[2] * shade);
+          if (!m.emissive) {
+            var side = m.two && !facing ? -1 : 1;
+            var lit = (n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) * side;
+            var shade = amb + (1 - amb) * (m.smooth ? ((lit + 1) * (lit + 1)) / 4 : mMax(0, lit));
+            if (lamps.length) {
+              var sum = [shade, shade, shade];
+              lampLight(sum, m, idx, n[0] * side, n[1] * side, n[2] * side);
+              col = hex(rc[0] * sum[0], rc[1] * sum[1], rc[2] * sum[2]);
+            } else col = hex(rc[0] * shade, rc[1] * shade, rc[2] * shade);
+          }
           if (o.fog && fogEnd > fogStart) col = mix(col, o.fog, (depth - fogStart) / (fogEnd - fogStart));
         }
+        if (alpha) col += alpha;
         put(m, depth, ["poly", col].concat(flat));
       }
     }
@@ -565,9 +693,13 @@
     ring: ring,
     sprite: sprite3,
     line: line3,
+    sky: sky,
+    shadow: shadow,
+    lamp: lamp3,
     tint: tint,
     mix: mix,
     maxFaces: D3_MAX_FACES,
+    maxLamps: D3_MAX_LAMPS,
   });
 
   // ---- 3D by WebGL: a scene described the way Three.js describes one, as plain data ----
@@ -3309,7 +3441,7 @@
   }
 
   var kit = {
-    version: 2.6,
+    version: 2.7,
     days: days,
     words: wordSet,
     part: dataPart,
