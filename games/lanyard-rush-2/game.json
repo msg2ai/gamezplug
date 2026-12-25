@@ -18,7 +18,7 @@
     "github": "msg2ai",
     "url": "https://www.bizplug.ai"
   },
-  "version": "2.1.0",
+  "version": "2.1.1",
   "license": "MIT",
   "instructions": {
     "goal": "Ride one lap in a little over a minute: score for the gold pass and beat the Afterparty train to the station.",
