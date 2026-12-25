@@ -703,8 +703,8 @@ to open. Start from the template: `npm run new -- my-game --template word`.
 ## Page games
 
 A few games need more than the contract above allows: [Canyon Glide 2.0](../games/canyon-glide-2/) is a Three.js race
-with its own shaders, sound and frame rate control. The framework can run such a game as a **page of its own** in the
-same card. This is for maintainers: page code is not a pure function, so a pull request cannot bring one in alone.
+and [Lanyard Rush 2.0](../games/lanyard-rush-2/) a Three.js coaster, each with its own shaders, sound and frame rate
+control. The framework can run such a game as a **page of its own** in the same card. This is for maintainers: page code is not a pure function, so a pull request cannot bring one in alone.
 
 - The sources are in `pages/<id>/`. Its build writes `games/<id>/data.txt`: one line, `gamezplug-page 1 <hash of the
   sources>`, then the whole program as one compressed script (gzip, base64), at most 400,000 characters. A test fails
@@ -715,6 +715,9 @@ same card. This is for maintainers: page code is not a pure function, so a pull 
   500 to 720 elsewhere, the whole frame in full screen) and returns `{ destroy(), setFull(on) }`. `page` offers `saved`
   and `save(data)` (plain data; ChatGPT keeps it with the card, so keep it small), `best(score)`, `exit()`, `say(text)`,
   `setFull(on)` and `failed(error)`; `exit`, `say` and `setFull` are null where the host has no use for them.
+- `page.brand` and `page.pictures` say whose game it is: the same object as `ctx.brand` ("Whose game it is"), or null,
+  and the host's pictures as data URLs by name. Text and colours in them come from the host: check them and never write
+  them as HTML.
 - The card's frame stays as sealed as it is for every game: no network, no storage, nothing loaded from outside. Fonts
   and pictures must be inside the script.
 - `game.js` is still there and passes every check. It is what plays where the browser has no WebGL 2 or the page stops as
