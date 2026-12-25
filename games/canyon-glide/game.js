@@ -2,7 +2,8 @@
 function game(ctx) {
   const { sin, cos, abs, floor, min, max, hypot, PI } = Math;
   const clamp = (x, a, b) => min(b, max(a, x));
-  const mix = ctx.kit.d3.mix;
+  const d3 = ctx.kit.d3;
+  const mix = d3.mix;
   const names = ["Amber Bend", "Violet Narrows", "Starfall Pass"];
   const spacing = 24,
     count = 45,
@@ -135,7 +136,14 @@ function game(ctx) {
     }
     return s;
   }
-  // A perspective camera tracks the glider. All distances use the same depth scale.
+  // A camera 8 behind the glider tracks it. Its scale is 248 / depth, with the horizon 150 down the board.
+  const FOV = (2 * Math.atan(220 / 248) * 180) / PI;
+  // What the scene is painted in, from first to last, whatever the distances are.
+  const GROUND = -6,
+    GATES = 1,
+    TRAIL = 2,
+    GLIDER = 3,
+    AIM = 4;
   function draw(s) {
     let a = [];
     function poly(c, ...p) {
@@ -156,9 +164,29 @@ function game(ctx) {
     let cx = 0.62 * s.px,
       cy = s.py + 4.65,
       horizon = 150;
+    const cam = d3.camera({
+      x: cx,
+      y: cy,
+      z: -8,
+      fov: FOV,
+      near: 1,
+      far: 120,
+      width: 400,
+      height: 440,
+      horizon,
+    });
     function P(x, y, z) {
-      let k = 248 / max(1, 8 + z);
-      return [200 + (x - cx) * k, horizon + (cy - y) * k];
+      return d3.project(cam, x, y, z);
+    }
+    const scene = [];
+    // A flat piece of the world: its points in order, seen from both sides.
+    function face(c, layer, ...points) {
+      scene.push(
+        d3.mesh(points, [points.map((_, i) => i)], c, { twoSided: true, layer }),
+      );
+    }
+    function thread(p, q, c, w, layer) {
+      scene.push(d3.line(...p, ...q, c, w, { px: true, layer }));
     }
     const noise = (i) => {
       let f = sin(i * 127.1 + 33) * 43758.545;
@@ -238,41 +266,41 @@ function game(ctx) {
         x = b * (7.2 + n * 2),
         y = 7 + noise(i + 19 * b) * 7;
       return [
-        P(x, 0, z),
-        P(x + b * 0.5, y * 0.27, z),
-        P(x + b * 0.4, y * 0.34, z),
-        P(x + b * 1.2, y * 0.86, z),
-        P(x + b * 1.7, y, z),
+        [x, 0, z],
+        [x + b * 0.5, y * 0.27, z],
+        [x + b * 0.4, y * 0.34, z],
+        [x + b * 1.2, y * 0.86, z],
+        [x + b * 1.7, y, z],
       ];
     }
     for (let i = floor(s.d / 6) + 15; i >= floor(s.d / 6) - 1; i--) {
       let u = i * 6,
         z = u - s.d,
-        v = z + 6,
-        f = clamp(z / 94, 0, 1);
-      let shade = (c) => mix(c, fog, f);
-      function strip(l, r, c) {
-        poly(
-          shade(c),
-          P(bank(u) + l, 0, z),
-          P(bank(u) + r, 0, z),
-          P(bank(u + 6) + r, 0, v),
-          P(bank(u + 6) + l, 0, v),
+        v = z + 6;
+      function strip(l, r, c, over) {
+        face(
+          c,
+          GROUND + over,
+          [bank(u) + l, 0, z],
+          [bank(u) + r, 0, z],
+          [bank(u + 6) + r, 0, v],
+          [bank(u + 6) + l, 0, v],
         );
       }
-      strip(-20, 20, mix(stone, edge, 0.26 + noise(i) * 0.17));
-      strip(-2.45, 2.45, edge);
-      strip(-2.23, 2.23, water);
-      strip(-1.9, -1.74, "#70c9ce");
-      strip(0.97, 1.05, "#8798cd");
+      strip(-20, 20, mix(stone, edge, 0.26 + noise(i) * 0.17), 0);
+      strip(-2.45, 2.45, edge, 1);
+      strip(-2.23, 2.23, water, 2);
+      strip(-1.9, -1.74, "#70c9ce", 3);
+      strip(0.97, 1.05, "#8798cd", 3);
       for (let j = 0; j < 4; j++) {
         let q = u + j * 1.5,
           x = bank(q) + noise(i * 4 + j) * 3 - 1.6;
-        line(
-          ...P(x, 0.02, q - s.d),
-          ...P(x + 0.53, 0.02, q - s.d),
+        thread(
+          [x, 0.02, q - s.d],
+          [x + 0.53, 0.02, q - s.d],
           j % 2 ? "#ffce9666" : "#96ffff77",
           1.1,
+          GROUND + 4,
         );
       }
       for (let b of [-1, 1]) {
@@ -281,15 +309,21 @@ function game(ctx) {
           k = noise(i + b * 80) * 0.33;
         for (let j = 0; j < 4; j++) {
           let t = [0.05, 0.45, 0.13, 0.74][j] + k;
-          poly(shade(mix(stone, edge, t)), l[j], r[j], r[j + 1], l[j + 1]);
-          poly(shade(mix(stone, edge, t * 0.54)), l[j], r[j], r[j + 1]);
+          face(mix(stone, edge, t), 0, l[j], r[j + 1], l[j + 1]);
+          face(mix(stone, edge, t * 0.54), 0, l[j], r[j], r[j + 1]);
         }
       }
     }
+    // The colours are painted as they are (no light); only the land fades into the fog.
+    a = a.concat(
+      d3.render(cam, scene, { ambient: 1, fog, fogStart: 11, fogEnd: 105 }),
+    );
+    scene.length = 0;
     function pillar(x, height, w, z) {
-      let p = (dx, y) => P(x + w * dx, y, z);
+      let p = (dx, y) => [x + w * dx, y, z];
+      let slab = (c, ...points) => face(c, GATES, ...points);
       let c = mix(stone, "#161330", 0.6);
-      poly(
+      slab(
         c,
         p(-1.18, 0),
         p(-1, height - 0.36),
@@ -298,7 +332,7 @@ function game(ctx) {
         p(1, height - 0.3),
         p(1.2, 0),
       );
-      poly(
+      slab(
         mix(stone, edge, 0.37),
         p(-1.18, 0),
         p(-1, height - 0.36),
@@ -306,7 +340,7 @@ function game(ctx) {
         p(-0.26, height - 0.4),
         p(-0.58, 0),
       );
-      poly(
+      slab(
         edge,
         p(-1, height - 0.36),
         p(-0.7, height),
@@ -315,7 +349,7 @@ function game(ctx) {
         p(-0.24, height - 0.4),
       );
       for (let y of [0.59, 0.73])
-        poly(
+        slab(
           "#ff534c",
           p(-1, height - y),
           p(0, height - y - 0.25),
@@ -326,31 +360,38 @@ function game(ctx) {
         );
     }
     function ring(x, y, z, blue) {
-      let [u, v] = P(x, y, z),
-        r = (248 * (blue ? 1.12 : 1.55)) / (8 + z);
+      let size = blue ? 1.12 : 1.55,
+        r = (248 * size) / (8 + z);
       let c = blue ? "#43fff5" : "#ffcf35";
       function point(i, k) {
-        return [u + cos((i * PI) / 16) * r * k, v + sin((i * PI) / 16) * r * k];
+        return [
+          x + cos((i * PI) / 16) * size * k,
+          y - sin((i * PI) / 16) * size * k,
+          z,
+        ];
       }
       for (let j = 0; j < 32; j++) {
-        line(...point(j, 1.08), ...point(j + 1, 1.08), c + "45", r * 0.42);
-        poly(
+        thread(point(j, 1.08), point(j + 1, 1.08), c + "45", r * 0.42, GATES);
+        face(
           j % 8 === 0 ? "#fffef2" : j % 8 === 1 ? "#603a50" : c,
+          GATES,
           point(j, 1),
           point(j, 1.17),
           point(j + 1, 1.17),
           point(j + 1, 1),
         );
-        line(
-          ...point(j, 1),
-          ...point(j + 1, 1),
+        thread(
+          point(j, 1),
+          point(j + 1, 1),
           "#fffbd7",
           max(0.65, r * 0.045),
+          GATES,
         );
       }
       for (let j = 0; j < 32; j += 8)
-        poly(
+        face(
           "#ffffff",
+          GATES,
           point(j - 0.65, 1.32),
           point(j, 0.99),
           point(j + 0.65, 1.32),
@@ -364,51 +405,59 @@ function game(ctx) {
       if (g.bonus !== null) ring(g.bonus, 6.4 - g.y, z, true);
     }
     // Wingtip vapour follows the actual path through the turn.
+    // The glider is 8 from the camera, where one unit of the world is 31 on the board.
     let [X, Y] = P(s.px, s.py, 0);
     function wing(x, y) {
       return [
-        X + x * cos(s.roll) - y * sin(s.roll),
-        Y + y * cos(s.roll) + x * sin(s.roll),
+        s.px + (x * cos(s.roll) - y * sin(s.roll)) / 31,
+        s.py - (y * cos(s.roll) + x * sin(s.roll)) / 31,
+        0,
       ];
     }
+    let part = (c, ...points) => face(c, GLIDER, ...points);
     for (let b of [-1, 1]) {
       let prev = wing(b * 46, 11);
       for (let t of s.trail) {
-        let q = P(
+        let q = [
           t[0] + b * 1.48 * cos(t[2]),
           t[1] - 0.35 - b * 1.48 * sin(t[2]),
           t[3] - s.d,
-        );
-        line(...prev, ...q, s.slow ? "#66ffffcc" : "#ffffff65", 2.4);
+        ];
+        thread(prev, q, s.slow ? "#66ffffcc" : "#ffffff65", 2.4, TRAIL);
         prev = q;
       }
     }
-    let [sx, sy2] = P(s.px, 0, 0);
-    poly(
+    let shadow = (x, y) => [s.px + x / 31, -y / 31, 0];
+    part(
       "#1b143968",
-      [sx, sy2 - 9],
-      [sx - 45, sy2 + 7],
-      [sx, sy2 + 3],
-      [sx + 45, sy2 + 7],
+      shadow(0, -9),
+      shadow(-45, 7),
+      shadow(0, 3),
+      shadow(45, 7),
     );
     let nose = wing(0, -32 - s.vy * 69);
     for (let b of [-1, 1]) {
       let w = (x, y) => wing(x * b, y);
-      poly("#142242", nose, w(49, 11), w(47, 16), w(9, 10), w(0, 19));
-      poly(b === 1 ? "#c0dbf3" : "#fffaf0", nose, w(48, 11), w(8, 6), w(0, 15));
-      poly("#459bc9", nose, w(8, 6), w(0, 15));
-      poly("#ff5132", w(27, -7), w(35, 0), w(24, 8), w(16, 7));
-      poly("#fc702d", w(41, 10), w(52, -1), w(48, 14));
-      poly("#273757", w(0, -17), w(6, -3), w(4, 7), w(0, 9));
-      poly("#65eafa", w(0, -15), w(4, -5), w(0, -2));
+      part("#142242", nose, w(49, 11), w(47, 16), w(9, 10), w(0, 19));
+      part(b === 1 ? "#c0dbf3" : "#fffaf0", nose, w(48, 11), w(8, 6), w(0, 15));
+      part("#459bc9", nose, w(8, 6), w(0, 15));
+      part("#ff5132", w(27, -7), w(35, 0), w(24, 8), w(16, 7));
+      part("#fc702d", w(41, 10), w(52, -1), w(48, 14));
+      part("#273757", w(0, -17), w(6, -3), w(4, 7), w(0, 9));
+      part("#65eafa", w(0, -15), w(4, -5), w(0, -2));
     }
-    dot(...wing(0, 14), 7, "#37eaff55");
-    dot(...wing(0, 14), 3.7, "#aaffff");
+    function light(at, r, c, layer) {
+      scene.push(
+        d3.sprite(...at, { circle: r, colour: c }, { px: true, layer }),
+      );
+    }
+    light(wing(0, 14), 7, "#37eaff55", GLIDER);
+    light(wing(0, 14), 3.7, "#aaffff", GLIDER);
     if (!s.over) {
-      let [x, y] = P(s.px, s.py, s.z);
-      dot(x, y, 4.5, "#121935");
-      dot(x, y, 2.8, "#ffffff");
+      light([s.px, s.py, s.z], 4.5, "#121935", AIM);
+      light([s.px, s.py, s.z], 2.8, "#ffffff", AIM);
     }
+    a = a.concat(d3.render(cam, scene, { ambient: 1 }));
     if (s.hurt > 39) rect(0, 0, 400, 440, "#ff452d39");
     if (s.flash) {
       rect(136, 67, 128, 25, "#10162ad9", 12);

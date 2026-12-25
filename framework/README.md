@@ -393,33 +393,51 @@ example; the tests walk every path through it.
 ## 3D games
 
 A 3D game is still a pure function that returns shapes. `ctx.kit.d3` is a small software renderer: build a scene
-from meshes, point a camera at it, and `kit.d3.render(camera, meshes, options)` returns the visible faces as `poly`
-shapes, shaded by a light, faded into fog and sorted from far to near. Nothing changes in the runtime, the card or the
+from meshes, sprites and lines, point a camera at it, and `kit.d3.render(camera, scene, options)` returns what is in
+view as plain shapes (`poly` for faces), shaded by a light, faded into fog and sorted from far to near. Nothing changes in the runtime, the card or the
 checks, so a 3D game plays in ChatGPT, Claude and the browser like any other, and its first frame is a picture.
 
 ```js
 var cam = kit.d3.camera({ x: 0, y: 3, z: -6, pitch: -0.3, fov: 65, far: 60, width: 240, height: 320 });
 var faces = kit.d3.render(cam, [
-  kit.d3.plane(0, 0, 20, 8, 60, "#2b3556"),            // the floor
+  kit.d3.plane(0, 0, 20, 8, 60, "#2b3556", { layer: -1, rows: 12 }),   // the floor, painted before the rest
   kit.d3.box(s.x, 0.5, 0, 1, 1, 1, "#5fd4ff"),        // the player
   kit.d3.sphere(0, 0.6, 12, 0.4, "#ffd84a", { detail: 1 }),
+  kit.d3.sprite(0, 1.7, 12, { text: "+5", size: 0.7, colour: "#ffd84a" }),   // a label over it
 ], { fog: "#1e2742", fogStart: 20, fogEnd: 58 });
 return [["rect", 0, 0, 240, 320, "#141a2e"]].concat(faces);
 ```
 
 - **Axes:** x to the right, y up, z away from a camera with yaw 0. A camera has x, y, z, `yaw` (turn right),
-  `pitch` (look up), `fov` in degrees, `near`, `far` and the board's `width` and `height`.
+  `pitch` (look up), `fov` in degrees, `near`, `far` and the board's `width` and `height`. `horizon` is how far down
+  the board the point straight ahead is (half the height unless given).
 - **Meshes**, each centred on x, y, z, with options `yaw`, `pitch`, `roll`, `scale` and `colours` (one per face):
   `box(x, y, z, w, h, d, colour)`, `pyramid(x, y, z, w, h, d, colour)`, `cylinder(x, y, z, r, h, colour, { sides, top })`
-  (a cone with `top: 0`), `sphere(x, y, z, r, colour, { detail })`, `plane(x, y, z, w, d, colour)` (flat on the ground),
+  (a cone with `top: 0`), `sphere(x, y, z, r, colour, { detail })`, `plane(x, y, z, w, d, colour, { rows })` (flat on the ground),
   `ring(x, y, z, r, thickness, colour)` (an upright hoop), and `mesh(points, faces, colour, options)` for your own
   models (`twoSided: true` for flat ones, `convex: true` for closed convex solids).
+- **Sprites:** `sprite(x, y, z, what, { px, layer })` is a flat thing that always faces the camera, scaled by its
+  distance and sorted in among the faces. `what` is a circle `{ circle: radius, colour }` (a see-through colour such as
+  `#ffd84a40` makes a glow), a label `{ text, size, colour, align }` or one of the game's pictures
+  `{ image: name, w, h, opacity, sx, sy, sw, sh }`. Sizes are in the world's units; `px: true` keeps them in board units
+  at any distance. A label that would be smaller than 4 on the board is left out. Fog does not reach pictures.
+- **Lines:** `line(x1, y1, z1, x2, y2, z2, colour, width, { px, layer })`, cut where it passes behind the camera.
+- **What paints over what:** things are sorted by layer, then by the average distance of their points. `layer` (0
+  unless given) works on every mesh, sprite and line: a lower one is painted first, so a floor with `layer: -1` never
+  covers what stands on it. Without a layer, give a long floor `rows`: it is cut into strips along z, each sorted and
+  fogged at its own distance. Things at the same distance keep the order you list them in.
+- **What still goes wrong:** there is no depth buffer, so meshes that pass through each other, three that overlap in a
+  ring, and a big face beside a small one can paint in the wrong order. Keep things apart, cut big faces up, or use
+  layers. For scenes that need more, see [3D by WebGL](#3d-by-webgl).
 - **render options:** `light` (the way light comes from, `[x, y, z]`), `ambient` (0 to 1), `fog` (a hex colour),
-  `fogStart`, `fogEnd`, `maxFaces` (at most 3,000). Shading and fog need hex colours; a theme colour is painted flat.
+  `fogStart`, `fogEnd`, `maxFaces` (at most 3,000), `stats` (an object that gets the counts `asked`, `culled` and
+  `painted` added to it). Shading and fog need hex colours; a theme colour is painted flat.
 - **Also:** `project(camera, x, y, z)` gives `[x, y, depth]` on the board (or null behind the camera), for shadows,
   labels and markers; `tint(colour, t)` and `mix(a, b, t)` for hex colours.
 - **Budget:** a frame is still at most 4,000 shapes. Low-poly scenes of a few hundred faces play smoothly on a phone;
-  `npm run check` reports the most shapes a frame used.
+  `npm run check` reports the most shapes a frame used, the most faces, sprites and lines a frame asked for, and how
+  many of those were culled. What is out of view is dropped and uses none of the budget: a mesh by the ball around it,
+  before its points are worked out, then face by face.
 
 Start from the 3D template: `npm run new -- my-game --template 3d`. [Canyon Glide](../games/canyon-glide/) is a full
 example.

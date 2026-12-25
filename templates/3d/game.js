@@ -1,5 +1,6 @@
 // A 3D starter: dodge the blocks rolling down three lanes. draw(state) builds a scene with ctx.kit.d3 (boxes, a
-// camera, a light and fog) and kit.d3.render turns it into the shapes the runtime paints. Change anything.
+// camera, a light and fog, a glow and a label) and kit.d3.render turns it into the shapes the runtime paints. Change
+// anything.
 function game(ctx) {
   var kit = ctx.kit;
   var d3 = kit.d3;
@@ -53,12 +54,17 @@ function game(ctx) {
 
   function draw(s) {
     var cam = d3.camera({ x: 0, y: 3, z: -6, pitch: -0.3, fov: 65, far: 60, width: W, height: H });
-    var scene = [d3.plane(0, 0, 25, 7, 70, C.floor)];
-    for (var l = 0; l < 2; l++) scene.push(d3.plane(LANES[l] + 1, 0.01, 25, 0.08, 70, C.lane));
+    // The floor is on a layer below 0, so it is painted before everything that stands on it. Its rows fade into the fog.
+    var scene = [d3.plane(0, 0, 25, 7, 70, C.floor, { layer: -2, rows: 14 })];
+    for (var l = 0; l < 2; l++) scene.push(d3.plane(LANES[l] + 1, 0.01, 25, 0.08, 70, C.lane, { layer: -1, rows: 14 }));
     for (var i = 0; i < s.things.length; i++) {
       var t = s.things[i];
-      if (t.gem) scene.push(d3.sphere(LANES[t.lane], 0.6, t.z, 0.4, C.gem, { detail: 1 }));
-      else scene.push(d3.box(LANES[t.lane], 0.5, t.z, 1.2, 1, 1, C.block, { yaw: t.z * 0.05 }));
+      if (t.gem) {
+        // A sprite always faces the camera: a see-through circle is a glow, a text is a label.
+        scene.push(d3.sprite(LANES[t.lane], 0.6, t.z + 0.5, { circle: 0.8, colour: C.gem + "40" }));
+        scene.push(d3.sphere(LANES[t.lane], 0.6, t.z, 0.4, C.gem, { detail: 1 }));
+        scene.push(d3.sprite(LANES[t.lane], 1.7, t.z, { text: "+5", size: 0.7, colour: C.gem }));
+      } else scene.push(d3.box(LANES[t.lane], 0.5, t.z, 1.2, 1, 1, C.block, { yaw: t.z * 0.05 }));
     }
     if (s.hurt % 10 < 6) scene.push(d3.box(s.x, 0.4, 0, 0.9, 0.8, 0.9, C.player));
     var list = [["rect", 0, 0, W, H, C.sky]];

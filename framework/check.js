@@ -201,6 +201,23 @@ var rng = rngOf(7), keys = rngOf(11);
 var out = [];
 var KINDS = { rect: 6, circle: 5, poly: 8, line: 6, text: 6, glow: 5, grad: 7, image: 6, three: 6 };
 var report = { games: 1, overs: 0, best: 0, shapes: 0, saves: 0 };
+// The game plays with a kit whose kit.d3.render also counts: what the scenes of a frame hold, and what was out of view.
+var frame = { asked: 0, culled: 0 };
+var d3 = Object.assign({}, GamesKit.d3, { render: function (cam, meshes, o) {
+  var n = {};
+  var list = GamesKit.d3.render(cam, meshes, Object.assign({}, o, { stats: n }));
+  frame.asked += n.asked;
+  frame.culled += n.culled;
+  if (o && o.stats) ["asked", "culled", "painted"].forEach(function (k) { o.stats[k] = (o.stats[k] || 0) + n[k]; });
+  return list;
+} });
+var kit = Object.freeze(Object.assign({}, GamesKit, { d3: Object.freeze(d3) }));
+var paint = function (g, s) {
+  frame = { asked: 0, culled: 0 };
+  var list = g.draw(s);
+  if (frame.asked > (report.faces || 0)) { report.faces = frame.asked; report.culled = frame.culled; }
+  return list;
+};
 var lastSave;
 // state.save is what the game asks the page to keep: small plain data that start(rand, saved) gets back.
 var numbersOnly = function (v, depth) {
@@ -221,7 +238,7 @@ var saveOf = function (s, at) {
   return "";
 };
 ["dark", "light"].forEach(function (mode) {
-  var g = game({ mode: mode, kit: GamesKit, data: gameData });
+  var g = game({ mode: mode, kit: kit, data: gameData });
   if (!g || typeof g !== "object") { out.push("game(ctx) must return an object with width, height, start, step and draw."); return; }
   ["start", "step", "draw"].forEach(function (k) { if (typeof g[k] !== "function") out.push("game(ctx) must return " + k + " as a function."); });
   ["width", "height"].forEach(function (k) { if (!(Number(g[k]) >= 64 && Number(g[k]) <= (k === "width" ? 480 : 640))) out.push("game(ctx) must return " + k + " as a number from 64 to " + (k === "width" ? 480 : 640) + "."); });
@@ -257,7 +274,7 @@ var ptr = { x: 0, y: 0, down: false, fromX: 0, fromY: 0 };
 // Plays one game for a number of steps with made-up presses, restarting after each game over; says what went wrong.
 var play = function (g, count) {
   if (!g || typeof g !== "object") return "game(ctx) must return an object with width, height, start, step and draw.";
-  var s = g.start(rng, lastSave === undefined ? null : JSON.parse(lastSave), nextDay()), bad = look(g.draw(s), 0);
+  var s = g.start(rng, lastSave === undefined ? null : JSON.parse(lastSave), nextDay()), bad = look(paint(g, s), 0);
   if (!s || typeof s !== "object") return "start(rand) must return the state, an object.";
   if (bad) return bad;
   for (var n = 1; n <= count; n++) {
@@ -285,19 +302,19 @@ var play = function (g, count) {
     if (next) s = next;
     if (!s || typeof s !== "object") return "step must return the state, an object (step " + n + ").";
     if (s.score === undefined || !isFinite(Number(s.score))) return "state.score must be a number (step " + n + ").";
-    if (n % 15 === 0 || s.over) { bad = look(g.draw(s), n) || saveOf(s, n); if (bad) return bad; }
+    if (n % 15 === 0 || s.over) { bad = look(paint(g, s), n) || saveOf(s, n); if (bad) return bad; }
     if (s.over) { report.overs++; report.best = Math.max(report.best, Number(s.score) || 0); report.games++; s = g.start(rng, lastSave === undefined ? null : JSON.parse(lastSave), nextDay()); if (!s || typeof s !== "object") return "start(rand) must return the state, an object."; }
   }
   return "";
 };
-var g = game({ mode: "dark", kit: GamesKit, data: gameData });
+var g = game({ mode: "dark", kit: kit, data: gameData });
 var bad = play(g, ${steps});
 if (bad) return { problems: [bad] };
 // Then a quarter of a minute as a host's branded game: the sample brand, whose pictures count as the game's own.
 var bp = brand && brand.logo ? [brand.logo] : [];
 if (brand && brand.sponsors) brand.sponsors.forEach(function (sp) { if (sp && sp.logo && bp.indexOf(sp.logo) < 0) bp.push(sp.logo); });
 pictures = pictures.concat(bp);
-bad = play(game({ mode: "light", kit: GamesKit, data: gameData, brand: brand }), ${BRAND_STEPS});
+bad = play(game({ mode: "light", kit: kit, data: gameData, brand: brand }), ${BRAND_STEPS});
 if (bad) return { problems: [bad] };
 // A game that saves must start from its own save, and from one it does not know (an older version's, or nonsense).
 if (lastSave !== undefined) {
@@ -306,7 +323,7 @@ if (lastSave !== undefined) {
     var again;
     try { again = g.start(rng, tries[q], nextDay()); } catch (e) { return { problems: ["start(rand, saved) stopped on " + (q ? "saved data it does not know: check what is in it before using it" : "its own save") + ": " + ((e && e.message) || e)] }; }
     if (!again || typeof again !== "object") return { problems: ["start(rand, saved) must return the state, an object."] };
-    bad = look(g.draw(again), 0);
+    bad = look(paint(g, again), 0);
     if (bad) return { problems: [bad] };
   }
 }
