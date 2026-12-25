@@ -77,6 +77,8 @@ export class Path {
 export const frame = () => ({ p: [0, 0, 0], t: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], g: 1 });
 
 /** A ride's three lines (yours, the wild route, the rival's) and where things are along it. */
+// The ride's overall pace, the length of a sponsors' row, and the speed past it in metres a second.
+const PACE = 0.86, ROW = 88, CALM = 16;
 export class Track {
   constructor(ride) {
     const y0 = ride.y0 ?? 6, e = trace(ride.ops, 1, y0), all = [...e.out, ...closing(e, y0)];
@@ -97,14 +99,19 @@ export class Track {
     }
     let top = 0; for (let i = 0; i < n; i++) top = Math.max(top, main.y(i)); this.top = top;
     // the pace of the ride: a coaster's own energy, with no way to stall. par[i] is seconds since the start.
+    this.rows = (ride.rows || []).map((a) => [a, a + ROW]);
     this.par = new Float32Array(n + 1); this.finish = n - 95; const LAUNCH = 165; this.launch = LAUNCH;
     for (let i = 0; i < n; i++) this.par[i + 1] = this.par[i] + 1 / this.pace(i);
     // zones: 1 a drop, a loop or a roll (hands up)
     this.zone = new Uint8Array(n); for (let i = 0; i < n; i++) { const t = main.d[i * F + 4], u = main.d[i * F + 7]; this.zone[i] = i > 150 && i < this.finish && (t < -0.26 || u < 0.35 || (q[i].tag === "roll" && true)) ? 1 : 0; }
     for (let i = 1, z = 0; i < n; i++) if (this.zone[i] !== this.zone[i - 1]) { if (i - z < 14) this.zone.fill(this.zone[i], z, i); z = i; }
   }
-  /** Metres a second at s with nothing added: fast where the track is low. */
-  pace(s) { const y = this.main.y(s), e = Math.sqrt(19 * 19 + 2 * 9.81 * 1.12 * Math.max(0, this.top - y)), k = s % this.length; return k < this.launch ? Math.min(e, Math.sqrt(9 + 2 * 17 * k)) : e; }
+  /** Metres a second at s with nothing added: fast where the track is low, held back past the sponsors' boards. */
+  pace(s) { const y = this.main.y(s), e = Math.sqrt(19 * 19 + 2 * 9.81 * 1.12 * Math.max(0, this.top - y)), k = s % this.length; const v = (k < this.launch ? Math.min(e, Math.sqrt(9 + 2 * 17 * k)) : e) * PACE; return lerp(v, Math.min(v, CALM), this.calm(k)); }
+  /** How far the train is held back for a sponsors' row, 0 to 1. */
+  calm(s) { const k = s % this.length; let c = 0; for (const [a, b] of this.rows) c = Math.max(c, smooth(a - 34, a + 4, k) * (1 - smooth(b, b + 34, k))); return c; }
+  /** Whether s is beside the boards of a sponsors' row. */
+  row(s) { const k = s % this.length; return this.rows.findIndex(([a, b]) => k >= a - 12 && k <= b); }
   /** The line a train rides at s: the wild route if it took it. */
   line(wild, s) { const f = this.fork, k = ((s % this.length) + this.length) % this.length; return wild && f && k > f.a && k < f.b ? this.wild : this.main; }
   near(i, k) { const z = this.zone; for (let j = i; j < i + k; j++) if (z[j % this.length]) return true; return false; }
@@ -115,7 +122,7 @@ export class Track {
     const clear = (a, b) => !f || b < f.a - 78 || a > f.b + 5; let s = this.launch + 6, lane = 0, k = 0, lastBeam = 0;
     while (s < this.finish - 70) {
       const next = at(2.1 - hard * 0.35 + r() * 0.5, s); if (next > this.finish - 50) break;
-      const open = clear(s, next + 4), type = !open ? "trail" : k % 5 === 3 && k > 3 ? "swing" : k % 2 === 1 || k === 0 ? "gate" : r() < 0.5 && next - lastBeam > 160 && !this.near(next - 45, 60) ? "beam" : "gate"; k++;
+      const open = clear(s, next + 4) && this.row(next) < 0, type = !open ? "trail" : k % 5 === 3 && k > 3 ? "swing" : k % 2 === 1 || k === 0 ? "gate" : r() < 0.5 && next - lastBeam > 160 && !this.near(next - 45, 60) ? "beam" : "gate"; k++;
       let to = type === "gate" || type === "swing" ? [-1, 0, 1].filter((x) => x !== lane)[r() < 0.5 ? 0 : 1] : Math.floor(r() * 3) - 1;
       if (type === "gate") { const v = [100, 100, 100]; v[to + 1] = 300; const shut = [0, 1, 2].filter((x) => x !== to + 1), c = hard > 0.6 || r() < 0.4 + hard ? 2 : 1; if (r() < 0.5) shut.reverse(); for (let i = 0; i < c && k > 2; i++) v[shut[i]] = 0; out.gates.push({ s: next, v, hit: -1 }); }
       else if (type === "beam") { out.beams.push({ s: next, hit: -1 }); lastBeam = next; }
