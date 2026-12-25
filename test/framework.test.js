@@ -2194,6 +2194,13 @@ test("page games: only a game the framework names may hold a page, and only the 
   assert.match(dataProblems("a".repeat(LIMITS.data + 1))[0], /at most 256000/);
 });
 
+test("sharing a score is offered only where there is a chat to write in", () => {
+  const ui = readFileSync(resolve(root, "framework/card-ui.js"), "utf8");
+  assert.match(ui, /return Boolean\(D\.host !== "web" && h && h\.sendFollowUpMessage\);/);
+  assert.match(ui, /say: canSay\(\) \? say : null,/, "page games");
+  assert.match(ui, /if \(!a \|\| !canSay\(\)\) return;\s+a\.innerHTML = '<button class="link" data-say=/, "every other game");
+});
+
 test("page games: the built page matches its sources and unpacks to the script the card runs", async () => {
   for (const id of Object.keys(PAGE_GAMES)) {
     const { sourceHash } = await import(`../pages/${id}/source-hash.mjs`);

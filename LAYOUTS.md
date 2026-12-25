@@ -72,7 +72,7 @@ parts move into the new slots. Everything people do goes through attributes the 
 | Attribute | What the card does |
 | --- | --- |
 | `data-lay="key:value"` | Sets `ctx.ui.key` and draws your layout again; an empty value clears it. Several at once with `;`: `data-lay="panel:help;tab:"`. For panels, tabs and "show more" |
-| `data-say="text"` | Puts the text in the chat as the player's message |
+| `data-say="text"` | Puts the text in the chat as the player's message. On the website there is no chat: draw it only when `ctx.host` is `"chat"` |
 | `data-href="https://..."` | Opens the address (with the host's permission) |
 | `data-play="<game id>"` | Starts the game again from its page |
 

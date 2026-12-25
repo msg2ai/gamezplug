@@ -143,10 +143,13 @@
     var h = oa();
     return h && h.theme === "light" ? "light" : "dark";
   }
-  function say(text) {
+  // On the website there is no chat to write in: nothing offers it there.
+  function canSay() {
     var h = oa();
-    if (h && h.sendFollowUpMessage) h.sendFollowUpMessage({ prompt: text });
-    else if (D.host === "web") window.parent.postMessage({ type: "games:say", text: text }, "*");
+    return Boolean(D.host !== "web" && h && h.sendFollowUpMessage);
+  }
+  function say(text) {
+    if (canSay()) oa().sendFollowUpMessage({ prompt: text });
   }
   function open(href) {
     if (!/^https:\/\//.test(href)) return;
@@ -504,7 +507,7 @@
         save: function (d) { saveSave(g.id, JSON.parse(JSON.stringify(d))); },
         best: function (score) { if (!(state.best[g.id] >= score)) saveBest(g.id, score); },
         exit: D.single && D.host === "web" ? null : function () { state.view = "detail"; render(); },
-        say: D.host === "web" || oa() ? say : null,
+        say: canSay() ? say : null,
         setFull: canFull() ? function (on) {
           try {
             var p = oa().requestDisplayMode({ mode: on ? "fullscreen" : "inline" });
@@ -570,7 +573,7 @@
         onError: function (e) { crashReport("game", e); },
         onEnd: function (r) {
           var a = app.querySelector("[data-slot=after]");
-          if (!a) return;
+          if (!a || !canSay()) return;
           a.innerHTML = '<button class="link" data-say="' + esc("I scored " + r.score + " in " + g.name + ". " + (r.score >= r.best ? "That is my best yet." : "My best is " + r.best + ".")) + '">Share score in chat</button>';
         },
       });
