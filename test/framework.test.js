@@ -513,6 +513,213 @@ test("the 3D kit puts a blob shadow under a mesh, over the floor, fainter the hi
   assert.ok(d3.render(cam, [low], { fog: "#ffffff", fogStart: 0, fogEnd: 1 }).every((s) => s[1].startsWith("#ffffff")));
 });
 
+const close = (a, b, e = 1e-6) => assert.ok(a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < e), JSON.stringify([a, b]));
+
+test("the 3D kit moves a group's children as one, nested, and draws them as if they had been built there", async () => {
+  const d3 = await kitD3();
+  const cam = d3.camera({ y: 1, z: -6, yaw: 0.1, pitch: -0.1, width: 240, height: 320 });
+  const o = { lamps: [d3.lamp(1, 1, 3, "#ff8800", 6)], fog: "#102030", fogStart: 2, fogEnd: 20 };
+  const place = { x: 1, y: 0.5, z: 4, yaw: 0.7, pitch: -0.4, roll: 1.1, scale: 1.5 };
+  // Built in place or built at 0, 0, 0 and put there by a group: the same faces, points and colours.
+  const same = (a, b) => {
+    const [p, q] = [a, b].map((m) => plain(d3.render(cam, [m], o)));
+    assert.ok(p.length > 2 && p.length === q.length);
+    p.forEach((s, i) => {
+      close(s.slice(2), q[i].slice(2), 0.11);
+      close([1, 3, 5].map((k) => parseInt(s[1].slice(k, k + 2), 16)), [1, 3, 5].map((k) => parseInt(q[i][1].slice(k, k + 2), 16)), 1.1);
+    });
+  };
+  const model = d3.box(0, 0, 0, 1, 2, 0.5, "#c06030");
+  const before = JSON.stringify(model);
+  same(d3.box(1, 0.5, 4, 1, 2, 0.5, "#c06030", place), d3.group(model, place));
+  // Nested: the inner group goes where the outer one takes it. A quarter turn to the right takes z to x.
+  const nested = d3.group([d3.group(model, { z: 2, yaw: 0.3 })], { x: -2, z: 4, yaw: Math.PI / 2, scale: 0.5 });
+  same(d3.box(-1, 0, 4, 1, 2, 0.5, "#c06030", { yaw: Math.PI / 2 + 0.3, scale: 0.5 }), nested);
+  assert.equal(JSON.stringify(model), before, "drawing changes nothing in a mesh");
+  // Sprites and lines go along, and grow; px ones do not. Layers add up.
+  const dot = (o2) => d3.render(cam, [d3.group([d3.sprite(0, 0, 0, { circle: 0.5, colour: "a1" }, o2)], { z: 4, scale: 2 })])[0];
+  close(plain(dot()).slice(1, 4), plain(d3.render(cam, [d3.sprite(0, 0, 4, { circle: 1, colour: "a1" })])[0]).slice(1, 4));
+  assert.equal(dot({ px: true })[3], 0.5);
+  const line = (m) => plain(d3.render(cam, [m])[0]).filter((v) => typeof v === "number");
+  close(line(d3.group(d3.line(0, 0, 0, 1, 0, 0, "a1", 0.1), { z: 4, scale: 2 })), line(d3.line(0, 0, 4, 2, 0, 4, "a1", 0.2)));
+  const order = plain(d3.render(cam, [d3.group([d3.sprite(0, 0, 0, { circle: 1, colour: "a1" }, { layer: 1 })], { z: 9, layer: 1 }), d3.sprite(0, 0, 3, { circle: 1, colour: "a2" }, { layer: 1 })]));
+  assert.deepEqual(order.map((s) => s[4]), ["a2", "a1"]);
+  // Out of view it is culled whole, and one shrunk to nothing is not there.
+  const stats = {};
+  assert.equal(d3.render(cam, [d3.group(model, { x: 90, z: 5 })], { stats }).length, 0);
+  assert.deepEqual(plain(stats), { asked: 6, culled: 6, painted: 0 });
+  assert.equal(d3.render(cam, [d3.group(model, { z: 4, scale: 0 })]).length, 0);
+  // One shadow for all of it.
+  const shade = d3.shadow(d3.group([d3.box(-1, 0, 0, 1, 1, 1, "a1"), d3.box(1, 0, 0, 1, 1, 1, "a1")], { x: 5, y: 0.5, z: 2 }));
+  close(plain(shade.at), [5, 0, 2]);
+  assert.ok(Math.max(...shade.p.map((p) => p[0])) > 6.5);
+  assert.deepEqual(plain(d3.shadow(d3.group([], {}))), []);
+});
+
+test("the 3D kit's camera rolls, looks at a point, follows and goes round, and never changes the camera it is given", async () => {
+  const d3 = await kitD3();
+  const cam = Object.freeze(d3.camera({ x: 1, y: 2, z: -5, fov: 60, horizon: 200, width: 240, height: 320 }));
+  const spot = (c, ...p) => plain(d3.project(c, ...p)).slice(0, 2);
+  // Rolled a quarter turn to the left, what was above is on the right. The point straight ahead stays.
+  const flat = d3.camera({ width: 240, height: 320 }), left = d3.camera({ roll: Math.PI / 2, width: 240, height: 320 });
+  const [, y] = spot(flat, 0, 1, 5);
+  close(spot(left, 0, 1, 5), [120 + (160 - y), 160]);
+  close(spot(left, 0, 0, 5), [120, 160]);
+  // A mesh with the camera's own roll looks upright to it, and what is in view stays in view.
+  const wall = (roll) => d3.mesh([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[0, 1, 2, 3]], "a1", { z: 5, roll, twoSided: true });
+  close(plain(d3.render(d3.camera({ roll: 0.4, width: 240, height: 320 }), [wall(0.4)])[0]).slice(2), plain(d3.render(flat, [wall(0)])[0]).slice(2), 0.11);
+  const at = d3.lookAt(cam, -3, 0.5, 4);
+  close(spot(at, -3, 0.5, 4), [120, 200]);
+  assert.deepEqual([at.x, at.y, at.z, at.fov, at.horizon], [1, 2, -5, 60, 200]);
+  assert.deepEqual([d3.lookAt(cam, 1, 9, -5).yaw, d3.lookAt(cam, 1, 2, -5).pitch], [0, 0]);
+  const target = Object.freeze({ x: 4, y: 1, z: 3, yaw: Math.PI / 2 });
+  const behind = d3.follow(cam, target, { distance: 5, height: 2 });
+  close([behind.x, behind.y, behind.z], [-1, 3, 3]);
+  close(spot(behind, 4, 1, 3), [120, 200]);
+  const slow = d3.follow(cam, target, { distance: 5, height: 2, lag: 0.75 });
+  close([slow.x, slow.y, slow.z], [0.5, 2.25, -3]);
+  let c = cam;
+  for (let i = 0; i < 200; i++) c = d3.follow(c, target, { distance: 5, height: 2, lag: 0.9 });
+  close([c.x, c.y, c.z], [-1, 3, 3], 1e-3);
+  const round = d3.orbit(cam, target, 0.8, -0.5, 7);
+  close([Math.hypot(round.x - 4, round.y - 1, round.z - 3)], [7]);
+  assert.ok(round.y > 1, "looking down from above");
+  close(spot(round, 4, 1, 3), [120, 200]);
+  // The sky leans with it: bands with no bare board between them, the horizon where far things are.
+  for (const o of [{ roll: 0.5 }, { roll: -2, pitch: 0.3 }, { roll: 3.1, pitch: -0.4, horizon: 60 }, { roll: 0.2, pitch: 1.5 }]) {
+    const lean = d3.camera({ ...o, width: 240, height: 320 });
+    const bands = plain(d3.sky(lean, { sky: "#000000", horizon: "#808080", ground: "#ff0000" }));
+    assert.ok(bands.length >= 1 && bands.length <= 48 && bands.every((s) => s[0] === "poly" && s.slice(2).every(Number.isFinite)));
+    const covers = (s, x, y2) => { let more = 0, less = 0; for (let i = 0; i < 4; i++) { const [ax, ay] = [s[2 + i * 2], s[3 + i * 2]], j = ((i + 1) % 4) * 2, side = (s[2 + j] - ax) * (y2 - ay) - (s[3 + j] - ay) * (x - ax); if (side > 0) more++; else if (side < 0) less++; } return !more || !less; };
+    const on = (x, y2) => bands.findLast((s) => covers(s, x, y2))?.[1];
+    for (let x = 0; x <= 240; x += 12) for (let y2 = 0; y2 <= 320; y2 += 16) assert.ok(on(x, y2), JSON.stringify([o, x, y2]));
+    for (let i = 0; i < 9; i++) {
+      const dir = plain(d3.ray(lean, 20 + i * 25, 40 + i * 30));
+      if (Math.abs(dir[4]) < 0.05) continue;
+      const c2 = on(20 + i * 25, 40 + i * 30);
+      assert.equal(c2.slice(3, 5) === c2.slice(1, 3), dir[4] > 0, "sky above the horizon, ground below");
+    }
+  }
+});
+
+test("the 3D kit turns a tap into a ray, and finds the nearest thing and the ground it meets", async () => {
+  const d3 = await kitD3();
+  // The other way round from project, for a camera turned every way.
+  const cam = d3.camera({ x: 1, y: 4, z: -6, yaw: 0.3, pitch: -0.4, roll: 0.6, horizon: 130, width: 240, height: 320 });
+  const [px, py, depth] = d3.project(cam, 2, 0, 5);
+  const ray = plain(d3.ray(cam, px, py));
+  close([Math.hypot(...ray.slice(3))], [1]);
+  close(plain(d3.ground(ray, 0)), [2, 5]);
+  assert.ok(depth > 0);
+  assert.equal(d3.ground([0, 1, 0, 0, 1, 0], 0), null, "away from the ground");
+  assert.equal(d3.ground([0, 1, 0, 0, 0, 1], 0), null, "along the ground");
+  assert.equal(d3.ground(null, 0), null);
+  // The nearest of two, whatever their order in the list.
+  const eye = d3.camera({ width: 240, height: 320 }), ahead = d3.ray(eye, 120, 160);
+  const near = d3.box(0, 0, 5, 1, 1, 1, "a1"), far = d3.box(0, 0, 9, 3, 3, 3, "a2");
+  for (const [list, index] of [[[near, far], 0], [[far, near], 1]]) {
+    const hit = d3.hit(ahead, list);
+    assert.equal(hit.index, index);
+    assert.equal(hit.mesh, near);
+    close([hit.distance, hit.x, hit.y, hit.z], [4.5, 0, 0, 4.5]);
+  }
+  // Beside the near one it meets the far one; beside both, nothing; behind the camera, nothing.
+  assert.equal(d3.hit(d3.ray(eye, ...d3.project(eye, 1, 0, 7.5)), [near, far]).index, 1);
+  assert.equal(d3.hit(d3.ray(eye, 0, 0), [near, far]), null);
+  assert.equal(d3.hit(ahead, [d3.box(0, 0, -5, 1, 1, 1, "a1")]), null);
+  assert.equal(d3.hit(null, [near]), null);
+  // From inside a box its faces look away, as they do in render; a flat thing is met from both sides. Sprites are passed over.
+  assert.equal(d3.hit(ahead, [d3.box(0, 0, 0, 4, 4, 4, "a1"), d3.sprite(0, 0, 3, { circle: 1 }), far]).index, 2);
+  assert.equal(d3.hit([0, 5, 0, 0, -1, 0], [d3.plane(0, 0, 0, 4, 4, "a1")]).distance, 5);
+  assert.equal(d3.hit([0, -5, 0, 0, 1, 0], [d3.plane(0, 0, 0, 4, 4, "a1")]).distance, 5);
+  // In a group: the group's place in the list, the mesh itself, and distances of the world.
+  const wheel = d3.box(0, 0, 0, 1, 1, 1, "a1");
+  const car = d3.group([d3.group(wheel, { x: 1 })], { x: 2, z: 6, yaw: Math.PI, scale: 2 });
+  const got = d3.hit(ahead, [far, [], car]);
+  assert.equal(got.index, 2);
+  assert.equal(got.mesh, wheel);
+  close([got.distance, got.z], [5, 5]);
+  // What is tapped is what is seen: on a grid of taps, hit agrees with the last face painted there.
+  const scene = [d3.sphere(-1, 0, 6, 1.2, "#110000", { emissive: true }), d3.cylinder(1.2, 0.4, 7, 0.8, 2, "#220000", { emissive: true, roll: 0.5 }), d3.group(d3.pyramid(0, 0, 0, 2, 2, 2, "#330000", { emissive: true }), { y: -1.6, z: 6, yaw: 0.6, pitch: 0.3 })];
+  const view = d3.camera({ roll: 0.3, width: 240, height: 320 });
+  const painted = plain(d3.render(view, scene));
+  let hits = 0, apart = 0;
+  for (let x = 4; x < 240; x += 8) for (let y = 4; y < 320; y += 8) {
+    const seen = painted.findLast((s) => { let a = 0, b = 0; const n = s.length - 2; for (let i = 0; i < n; i += 2) { const j = (i + 2) % n, side = (s[2 + j] - s[2 + i]) * (y - s[3 + i]) - (s[3 + j] - s[3 + i]) * (x - s[2 + i]); if (side > 0) a++; else if (side < 0) b++; } return !a || !b; });
+    const hit = d3.hit(d3.ray(view, x, y), scene);
+    if (hit) hits++;
+    if ((seen ? Number(seen[1][1 + 1]) - 1 : -1) !== (hit ? hit.index : -1)) apart++;
+  }
+  assert.ok(hits > 100 && apart <= 2, hits + " hits, " + apart + " apart");
+});
+
+test("the 3D kit's boxes and balls overlap, and a body falls, lands, bounces, jumps and walks a slope", async () => {
+  const d3 = await kitD3();
+  const box = (x, y, z) => ({ x, y, z, w: 2, h: 2, d: 2 }), ball = (x, y, z, r = 1) => ({ x, y, z, r });
+  assert.ok(d3.overlap(box(0, 0, 0), box(1.9, 1.9, 1.9)));
+  for (const p of [[2, 0, 0], [0, 2, 0], [0, 0, 2]]) assert.ok(!d3.overlap(box(0, 0, 0), box(...p)), "touching is not overlapping");
+  assert.ok(d3.overlap(ball(0, 0, 0), ball(1.1, 1.1, 1.1)) && !d3.overlap(ball(0, 0, 0), ball(1.2, 1.2, 1.2)));
+  // Past a corner of the box a ball is further off than along an edge.
+  for (const [p, on] of [[[1.9, 0, 0], true], [[1.5, 1.5, 1.5], true], [[1.6, 1.6, 1.6], false]]) {
+    assert.equal(d3.overlap(box(0, 0, 0), ball(...p)), on);
+    assert.equal(d3.overlap(ball(...p), box(0, 0, 0)), on);
+  }
+  const run = (b, n, ground) => { for (let i = 0; i < n; i++) d3.step(b, ground); return b; };
+  const b = d3.body(0, 5, 0, 1, 2, 1, { gravity: 20 });
+  assert.ok(!run(b, 10, 0).on.down && b.y < 5);
+  run(b, 100, 0);
+  assert.deepEqual([b.y, b.vy, b.on.down], [1, 0, true]);
+  b.vy = 8;
+  assert.ok(!run(b, 5, 0).on.down && b.y > 1.4);
+  assert.ok(run(b, 100, 0).on.down);
+  b.vx = 6;
+  b.vz = -3;
+  run(b, 60, 0);
+  close([b.x, b.z], [6, -3]);
+  // Up a slope and down again it stays on the ground; over a hole, or with no ground, it falls.
+  const hill = (x) => 3 - Math.abs(x) / 2;
+  const w = run(d3.body(-4, 9, 0, 1, 1, 1, { gravity: 20 }), 200, hill);
+  w.vx = 4;
+  for (let i = 0; i < 120; i++) { d3.step(w, hill); assert.ok(w.on.down); close([w.y], [hill(w.x) + 0.5]); }
+  assert.ok(run(w, 30, () => null).y < 0 && !w.on.down);
+  assert.ok(run(d3.body(0, 0, 0, 1, 1, 1, { gravity: 20, maxFall: 3 }), 60).vy === -3);
+  const bouncy = d3.body(0, 4, 0, 1, 1, 1, { gravity: 20, bounce: 0.6 });
+  while (!d3.step(bouncy, 0).on.down);
+  assert.ok(bouncy.vy > 4);
+  run(bouncy, 600, 0);
+  assert.deepEqual([bouncy.y, bouncy.vy, bouncy.on.down], [0.5, 0, true], "it comes to rest");
+  assert.deepEqual(JSON.parse(JSON.stringify(b)), plain(b), "a body is plain data, for the state");
+});
+
+test("the rover template makes a game that passes: groups, a follow camera and taps that pick", async () => {
+  const code = readFileSync(resolve(root, "templates/rover/game.js"), "utf8");
+  assert.deepEqual(codeProblems(code), []);
+  const played = playProblems(code, kitJs);
+  assert.deepEqual(played.problems, []);
+  assert.ok(played.report.faces > 100);
+  const bot = checks.botProblems(code, kitJs);
+  assert.deepEqual(bot.problems, []);
+  assert.ok(bot.report.score >= 50, "its bot plays by tapping alone");
+  assert.deepEqual(svgProblems(readFileSync(resolve(root, "templates/rover/cover.svg"), "utf8")), []);
+  const { factory, kit } = checks.loadGame(code, kitJs);
+  const game = factory({ mode: "dark", kit });
+  const tap = (s, x, y) => { const none = kit.bot.input({}, {}); return game.step(s, { ...none, pointer: { x, y, down: true, hit: true, up: false, fromX: x, fromY: y } }, () => 0.5); };
+  let a = 7;
+  const fresh = () => { a = 7; const s = game.start(() => (a = (a * 16807) % 2147483647) / 2147483647); s.rocks = []; s.gems = [{ x: 2, z: 6 }]; return s; };
+  // A tap on the crystal picks it, a tap beside it is a spot on the ground, and the rover gets there.
+  const s = fresh();
+  const [x, y] = kit.d3.project(s.cam, 2, 0.75, 6);
+  tap(s, x, y);
+  assert.deepEqual(plain(s.goal), { x: 2, z: 6, gem: true });
+  for (let i = 0; i < 300 && !s.score; i++) game.step(s, kit.bot.input({}, {}), () => 0.5);
+  assert.equal(s.score, 10);
+  const g = fresh();
+  const [gx, gy] = kit.d3.project(g.cam, -1, 0, 3);
+  tap(g, gx, gy);
+  assert.ok(!g.goal.gem);
+  close([g.goal.x, g.goal.z], [-1, 3], 1e-3);
+});
+
 test("the 3D template makes a game that passes", async () => {
   const fs = await import("node:fs");
   const code = fs.readFileSync(resolve(root, "templates/3d/game.js"), "utf8");
@@ -577,7 +784,7 @@ test("sounds are numbered, capped, known to the runtime and nothing else", async
   vm.runInContext(fs.readFileSync(resolve(root, "framework/runtime.js"), "utf8"), box);
   const { GamesKit: kit, GamesRuntime: rt } = box;
   assert.deepEqual([...kit.sounds].sort(), [...rt.sounds].sort());
-  assert.equal(kit.version, 2.7);
+  assert.equal(kit.version, 2.8);
   assert.equal(rt.version, 2.7);
   const s = {};
   kit.sfx(s, "no-such-sound");

@@ -185,7 +185,7 @@ countdowns (`timer(s, key, seconds)`, `tick(s, key)`, `secondsLeft(s, key)`), an
 games), `pixel` (sprites written as text), `rules` (grid puzzles as rewrite rules), `story` (interactive fiction)
 and `d3` (3D). Smaller parts, in the table below: `music`, `tween`, `path`, `cells`, `think`, `cards`, `balls`
 and `ui`; 2.4 adds `days`, `words` and `part` (word lists, levels and daily puzzles, below). 2.5 adds `scene` and `bot`.
-2.6 adds `three`: 3D painted by WebGL, with models from Blender. 2.7 gives `d3` a sky, lamps, glowing meshes and shadows. `kit.version` is 2.7.
+2.6 adds `three`: 3D painted by WebGL, with models from Blender. 2.7 gives `d3` a sky, lamps, glowing meshes and shadows, and 2.8 groups, camera moves, taps and bodies. `kit.version` is 2.8.
 
 | Part | For | What it gives |
 | --- | --- | --- |
@@ -413,7 +413,7 @@ return kit.d3.sky(cam, { sky: "#0b1024", horizon: "#34406e", ground: "#141a2e" }
 ```
 
 - **Axes:** x to the right, y up, z away from a camera with yaw 0. A camera has x, y, z, `yaw` (turn right),
-  `pitch` (look up), `fov` in degrees, `near`, `far` and the board's `width` and `height`. `horizon` is how far down
+  `pitch` (look up), `roll` (lean, the way a mesh with that `roll` does: below 0 to the right), `fov` in degrees, `near`, `far` and the board's `width` and `height`. `horizon` is how far down
   the board the point straight ahead is (half the height unless given).
 - **Meshes**, each centred on x, y, z, with options `yaw`, `pitch`, `roll`, `scale` and `colours` (one per face):
   `box(x, y, z, w, h, d, colour)`, `pyramid(x, y, z, w, h, d, colour)`, `cylinder(x, y, z, r, h, colour, { sides, top })`
@@ -428,7 +428,8 @@ return kit.d3.sky(cam, { sky: "#0b1024", horizon: "#34406e", ground: "#141a2e" }
 - **Lines:** `line(x1, y1, z1, x2, y2, z2, colour, width, { px, layer })`, cut where it passes behind the camera.
 - **Sky:** `sky(camera, { sky, horizon, ground })` is the backdrop, as one or two `grad` shapes to put before what
   `render` returns. It follows the camera's pitch and `horizon`. Give the horizon the colour of the fog and the far end
-  of the scene melts into it. Theme colours work here too.
+  of the scene melts into it. Theme colours work here too. With a camera that rolls it is up to 48 narrow `poly` bands
+  instead, because a `grad` cannot lean; hex colours still fade, theme colours change halfway in one go.
 - **Lamps:** `lamp(x, y, z, colour, reach, power)` is a light at a point that fades to nothing at `reach` (8 unless
   given; `power` 1). Pass a list as render's `lamps`; the four nearest the camera light the scene, on top of `light` and
   `ambient`. A face gets one colour, so a face much wider than the lamp reaches (a floor in one piece) is left unlit.
@@ -436,9 +437,39 @@ return kit.d3.sky(cam, { sky: "#0b1024", horizon: "#34406e", ground: "#141a2e" }
   lava, a pickup); only fog changes it. It lights nothing by itself: add a `lamp` and a `glow` sprite at its place.
   `smooth: true` wraps the light round a mesh, so the faces of a ball or a cylinder darken gently all the way to the far
   side instead of stopping halfway. It costs no extra shapes.
-- **Shadows:** `shadow(mesh, { ground, strength, colour, layer })` is a soft dark blob on the ground under a mesh, a
+- **Shadows:** `shadow(mesh or group, { ground, strength, colour, layer })` is a soft dark blob on the ground under a mesh, a
   little wider than the mesh and fainter the higher it is; `shadow(x, y, z, r, options)` puts one under a thing of radius `r` where you say, at height
   `y`. It is on layer -0.5: put the floor on layer -1 or lower, or the floor covers it. Two faces each.
+- **Groups:** `group(children, { x, y, z, yaw, pitch, roll, scale, layer })` moves things as one: a car with its wheels, a
+  character with its arms. `children` is a mesh, a sprite, a line, another group or a list of them, each placed around
+  the group's own middle. Groups nest, `scale` is one number above 0, and `layer` is added to the children's. Sprites and
+  lines grow with the scale, and sprites stay upright on the board.
+- **Build once, draw often:** a mesh is never changed by drawing it. Make scenery that stands still once, outside `draw`, and pass
+  the same meshes to `render` every time; make a model once around 0, 0, 0 and put it in a `group` wherever it is needed.
+  A wood of 60 trees (1,800 shapes) made that way took a third less time a frame than one rebuilt in every `draw`.
+- **Camera moves:** each returns a new camera and leaves the old one alone, so keep the camera in the state and move it in
+  `step`. `lookAt(camera, x, y, z)` turns it to a point. `follow(camera, target, { distance, height, lag })` puts it behind a
+  target `{ x, y, z, yaw }` and looks at it; `lag` (0 to 1) is how much of the way is left after a step, so 0.9 trails
+  gently. `orbit(camera, target, yaw, pitch, distance)` goes round a target; a `pitch` below 0 looks down on it.
+- **Taps:** `ray(camera, x, y)` is the line through a spot on the board, `[x, y, z, dx, dy, dz]`. `hit(ray, things)` is what
+  it meets first in a list of meshes and groups, `{ index, mesh, distance, x, y, z }` or null: `index` is the place in your
+  list, so a tap on a wheel gives the car. `ground(ray, y)` is where it meets the ground, `[x, z]` or null. Give `hit` boxes a
+  little bigger than small things, so a finger finds them.
+- **Bodies:** `overlap(a, b)` is for boxes `{ x, y, z, w, h, d }` and balls `{ x, y, z, r }`, centred like meshes and not
+  turned. `body(x, y, z, w, h, d, { gravity, maxFall, bounce })` is a box with a speed (`vx`, `vy`, `vz`, in units a second; y goes up);
+  `step(body, ground)` moves it by one step and lands it on `ground`: a height, or a function `(x, z)` that returns one (null
+  for a hole). `body.on.down` says whether it stands. Only the ground stops a body: use `overlap` for walls.
+
+```js
+var WHEEL = kit.d3.cylinder(0, 0, 0, 0.3, 0.2, "#222222", { roll: Math.PI / 2 });        // once, outside draw
+var car = kit.d3.group([HULL, kit.d3.group(WHEEL, { x: -0.6, z: 0.5, pitch: s.rolled })], { x: s.x, y: 0.5, z: s.z, yaw: s.yaw });
+s.cam = kit.d3.follow(s.cam, { x: s.x, y: 0.5, z: s.z, yaw: s.yaw }, { distance: 6, height: 3, lag: 0.9 });   // in step
+if (input.pointer.hit) {
+  var ray = kit.d3.ray(s.cam, input.pointer.x, input.pointer.y);
+  var tapped = kit.d3.hit(ray, s.gems.map(gemBox)), spot = kit.d3.ground(ray, 0);
+}
+```
+
 - **What paints over what:** things are sorted by layer, then by the average distance of their points. `layer` (0
   unless given) works on every mesh, sprite and line: a lower one is painted first, so a floor with `layer: -1` never
   covers what stands on it. Without a layer, give a long floor `rows`: it is cut into strips along z, each sorted and
@@ -457,7 +488,8 @@ return kit.d3.sky(cam, { sky: "#0b1024", horizon: "#34406e", ground: "#141a2e" }
   many of those were culled. What is out of view is dropped and uses none of the budget: a mesh by the ball around it,
   before its points are worked out, then face by face.
 
-Start from the 3D template: `npm run new -- my-game --template 3d`. [Canyon Glide](../games/canyon-glide/) is a full
+Start from a 3D template: `npm run new -- my-game --template 3d` (a lane runner) or `--template rover` (groups, a follow
+camera, things to tap, a body that hops). [Canyon Glide](../games/canyon-glide/) is a full
 example.
 
 ## 3D by WebGL

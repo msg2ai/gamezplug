@@ -15,7 +15,7 @@ One of them per pull request. The five standard themes and five standard layouts
 
 The path from an idea to a game in the directory:
 
-1. **Start from a template.** `npm run new -- <id> --template arcade --category puzzle` (or `--template grid`, `3d`, `three`, `platformer`, `rules`,
+1. **Start from a template.** `npm run new -- <id> --template arcade --category puzzle` (or `--template grid`, `3d`, `rover`, `three`, `platformer`, `rules`,
    `story`, `board` or `word`). The
    id is the game's address: lowercase letters, digits and hyphens. The category is one of `action`, `adventure`,
    `arcade`, `puzzle`, `strategy`, `simulation`, `word`, `trivia`, `learning`, `casual`, `kids-and-family`, `music`,
