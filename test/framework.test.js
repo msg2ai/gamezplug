@@ -85,14 +85,14 @@ test("the repository's games all pass and make a bundle", () => {
   assert.ok(b.featured.length >= 1);
 });
 
-test("the MCP server answers discover, and reads a card under an address from before the card changed", async () => {
+test("the MCP server sends a newer client on to initialize, and reads a card under an address from before the card changed", async () => {
   const b = bundle(root);
   for (const scope of [{ kind: "directory" }, { kind: "game", gameId: "cargo-drop" }]) {
     const s = createServer(b, scope);
-    const d = (await s.handle({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).body.result;
-    assert.equal(d.resultType, "complete");
-    assert.ok(d.supportedVersions.includes("2025-06-18") && d.capabilities.tools && d.ttlMs > 0 && d.cacheScope === "public");
-    assert.ok(d._meta["io.modelcontextprotocol/serverInfo"].name);
+    // A client of protocol 2026-07-28 asks discover first. An answer would say this server speaks that version.
+    const d = (await s.handle({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } })).body;
+    assert.equal(d.error.code, -32601);
+    assert.equal(d.result, undefined);
     const stem = scope.gameId ?? "directory";
     for (const old of [`ui://games/${stem}-old123.html`, `ui://games/${stem}-old123.app.html`]) {
       const c = (await s.handle({ jsonrpc: "2.0", id: 2, method: "resources/read", params: { uri: old } })).body.result.contents[0];

@@ -189,18 +189,6 @@ export function createServer(bundle, opts = {}) {
           instructions,
         });
       }
-      // Newer clients (protocol 2026-07-28) ask this before anything else. The answer names the versions this server
-      // speaks, so the client goes on with initialize in one of them, instead of failing first on an unknown method.
-      case "server/discover":
-        return ok(id, {
-          resultType: "complete",
-          supportedVersions: SUPPORTED,
-          capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
-          instructions,
-          ttlMs: 3_600_000,
-          cacheScope: "public",
-          _meta: { "io.modelcontextprotocol/serverInfo": { name: one ? `games-${one.id}` : "games-directory", version: one ? one.version : String(bundle.version ?? "1") } },
-        });
       case "ping":
         return ok(id, {});
       case "tools/list":
@@ -252,6 +240,9 @@ export function createServer(bundle, opts = {}) {
         log({ event: "tool", tool: name, game: r.structuredContent?.game ?? null, ok: !r.isError, ms: Date.now() - t0, client: ctx.userAgent ?? "" });
         return ok(id, { ...r, isError: Boolean(r.isError), _meta: isChatGpt(ctx) ? { ...t._meta, ui: { resourceUri: uri.sky } } : t._meta });
       }
+      // server/discover, which newer clients (protocol 2026-07-28) send first, is left unknown on purpose: this server
+      // speaks only the versions that open with initialize, and by the specification an answer to discover says that a
+      // server speaks 2026-07-28 or later. The unknown method is what sends such a client on to initialize.
       default:
         return err(id, -32601, `Method not found: ${method}`);
     }
