@@ -13,12 +13,21 @@ const ID = /^[a-z][a-z0-9-]{1,39}$/;
  * data.txt that was reviewed, so neither a contribution nor a change to a game folder alone can bring page code in.
  */
 export const PAGE_GAMES = {
+  "campus-gp": "c003e010ca3582ea22b0e4695cf75b18442431e5148e12bef074e05fe9272032",
   "canyon-glide-2": "800cb608db7b200dfcd5db03b8a38f7d34ff30843155235de1ffd16eb5bbb7ef",
   "doha-summit-run": "2ce5faa9ffcea7e4aa5b2c40db17344803a7c664f16b30d12880c970a6935c89",
   "lanyard-rush-2": "38df8b9dbbd619c5b6fad544b0d6c3a35cf3c568ce6d4ab70ed7e5d72d6e3a32",
   "queen-city-run": "b94d09ddc44ba16820a33464bc170f5af660d4b6cb0f6d0773735b71301429c9",
   "urban-living-run": "7b78a9b3b3dcad2bcadcfe7177b3fbd38a0747da3313875850f3b0307d0c9700",
 };
+
+/**
+ * A challenge code (framework/README.md, "Challenges"): what one player gives another, such as a lap to race. It comes
+ * from outside, so it is short, of plain characters, and only ever handed to the game as text. Returns it, or "".
+ */
+export const challengeCode = (v) => (typeof v === "string" && /^[A-Za-z0-9._~-]{4,600}$/.test(v.trim()) ? v.trim() : "");
+/** Whether a game takes one: a page game that says so in game.json. */
+export const takesChallenge = (g) => g.challenge === true && Object.hasOwn(PAGE_GAMES, g.id);
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const FONT = /^[A-Za-z0-9 ,"'-]{2,120}$/;
@@ -251,7 +260,7 @@ export function cardData(bundle, opts = {}) {
     // A game with a bot gets "Watch a demo" beside Play.
     ...(hasBot(g.code) ? { demo: true } : {}),
     // A page game (PAGE_GAMES): the card runs the page in its data.txt, and game.js only where it cannot.
-    ...(Object.hasOwn(PAGE_GAMES, g.id) && /^gamezplug-page 1 /.test(g.data ?? "") ? { page: true } : {}),
+    ...(Object.hasOwn(PAGE_GAMES, g.id) && /^gamezplug-page 1 /.test(g.data ?? "") ? { page: true, ...(g.challenge === true ? { challenge: true } : {}) } : {}),
   }));
   const ids = new Set(games.map((g) => g.id));
   return {

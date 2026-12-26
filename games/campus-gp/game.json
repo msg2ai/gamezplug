@@ -1,0 +1,36 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "campus-gp",
+  "name": "Campus Grand Prix",
+  "summary": "Race electric formula cars in 3D on a street circuit through the UNC Charlotte campus, and spend your battery well.",
+  "description": "Take an electric formula car through a street circuit on the UNC Charlotte campus: past the stadium, the library tower, the lake and the light rail station. Race five rivals with tempers of their own, or send your best lap to a friend as a code and let them race your ghost.\n\nSet up the wings, gearing, battery and regen braking, then take on a competition weekend scored like Formula SAE: acceleration, autocross, and endurance on one battery. Race by day, at golden hour, at night or in the rain. An unofficial fan game with a shortened campus, not made or endorsed by the university. The full 3D race needs a browser with WebGL 2; elsewhere a simple street race plays instead.",
+  "category": "racing",
+  "tags": ["3d", "racing", "electric", "keyboard", "touch"],
+  "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
+  "version": "1.2.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Finish ahead of five rivals. One lap takes about a minute.",
+    "controls": [
+      { "keys": "Left and Right, or A and D", "does": "Steer" },
+      { "keys": "Down or S", "does": "Brake and charge the battery" },
+      { "keys": "Space or Boost", "does": "Boost" },
+      { "keys": "C", "does": "Change camera" },
+      { "keys": "P or Escape", "does": "Pause" }
+    ],
+    "tips": [
+      "The car accelerates by itself; you can turn that off in Settings.",
+      "The coloured line shows where to brake. Braking and charge strips fill the battery.",
+      "In endurance, coast into the corners: the battery has to last two laps.",
+      "No one setup wins every event of the weekend. Change it in the garage in between.",
+      "Pictures too slow or too plain? Settings has three graphics levels."
+    ]
+  },
+  "theme": "grove",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 2,
+  "art": { "cover": "cover.svg", "alt": "A green and gold electric formula car passing a red rival on a street circuit beside a brick campus building" },
+  "prompts": ["Let's play Campus Grand Prix", "Race an electric formula car in 3D"],
+  "challenge": true
+}
