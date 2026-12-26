@@ -9,11 +9,11 @@ export const LIVERIES = [
   { id: "black", name: "Ore black", main: "#141b20", trim: "#c9b571", dark: "#07090b", glow: "#ffe08a", helmet: "#c9b571" },
 ];
 export const RIVALS = [
-  { name: "Volta", number: 7, main: "#c22a2a", trim: "#ffffff", dark: "#170c0c", glow: "#ff7a5c", helmet: "#ffd23c" },
-  { name: "Ampère", number: 18, main: "#1f56c4", trim: "#ffd23c", dark: "#0b1020", glow: "#6cb4ff", helmet: "#ffffff" },
-  { name: "Ohm", number: 24, main: "#ef7a1a", trim: "#16181c", dark: "#120d08", glow: "#ffb35c", helmet: "#16181c" },
-  { name: "Faraday", number: 52, main: "#6b34b8", trim: "#52e0d0", dark: "#110a1c", glow: "#c79bff", helmet: "#52e0d0" },
-  { name: "Joule", number: 86, main: "#dfe3e6", trim: "#e0387a", dark: "#14161a", glow: "#ff8fbe", helmet: "#e0387a" },
+  { name: "Volta", guard: 0.9, slip: 0.5, number: 7, main: "#c22a2a", trim: "#ffffff", dark: "#170c0c", glow: "#ff7a5c", helmet: "#ffd23c" },
+  { name: "Ampère", guard: 0.35, slip: 0.2, number: 18, main: "#1f56c4", trim: "#ffd23c", dark: "#0b1020", glow: "#6cb4ff", helmet: "#ffffff" },
+  { name: "Ohm", guard: 0.4, slip: 1, number: 24, main: "#ef7a1a", trim: "#16181c", dark: "#120d08", glow: "#ffb35c", helmet: "#16181c" },
+  { name: "Faraday", guard: 1.3, slip: 0.45, number: 52, main: "#6b34b8", trim: "#52e0d0", dark: "#110a1c", glow: "#c79bff", helmet: "#52e0d0" },
+  { name: "Joule", guard: 0.2, slip: 0.6, number: 86, main: "#dfe3e6", trim: "#e0387a", dark: "#14161a", glow: "#ff8fbe", helmet: "#e0387a" },
 ];
 
 class B { // body faces with a colour each
