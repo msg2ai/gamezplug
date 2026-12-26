@@ -2,7 +2,9 @@
 
 A 3D run through Doha in about a minute and a half, from the National Museum of Qatar to the Doha Exhibition and
 Convention Center, with an endless mode. Its theme is [Web Summit Qatar](https://qatar.websummit.com): Idea, Build and
-Fund. It is unofficial: it uses the event's name and dates (31 January to 3 February 2027), not its logo.
+Fund. It shows the event's logo at the start, in the menu and at the finish. The logo belongs to Web Summit and is used
+with the organizers' permission; it is not covered by this game's license. The game is unofficial. The logo, its colours
+and its dates (31 January to 3 February 2027) are in `src/js/brand.js`.
 
 This is a **page game** ([framework/README.md](../../framework/README.md#page-games)): the run is a Three.js program,
 built from [pages/doha-summit-run](../../pages/doha-summit-run/) into `data.txt`. `game.js` is the simple street run

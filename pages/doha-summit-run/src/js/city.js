@@ -19,6 +19,8 @@ export class City {
     P("palm", B.palm(), 110, big); P("shrub", B.shrub(), 60, big); P("lamp", B.lamp(), 40, big); P("banner", B.banner(), 40, big); P("flag", B.flag(), 24, big); P("bench", B.bench(), 40, big); P("stall", B.stall(), 40, big); P("camel", B.camel(), 28, big);
     P("pennants", B.pennants(), 20); P("lanterns", B.lanterns(), 40); P("seawall", B.seawall(), 50, big); P("land", B.land(), 60); P("dhow", B.dhow(), 14); P("sail", B.dhow(true), 10);
     ROUTE.forEach((_, i) => { if (i < 5) P("gate" + i, B.gate(i), 2, big); P("street" + i, B.street(i), 6); });
+    // The start: always in full colour, so the event is the first thing to see
+    const bright = { cast: true, grey: false }; P("startGate", B.startGate(), 1, bright); P("eventFlag", B.eventFlag(), 14, bright); P("eventBoard", B.eventBoard(), 4, bright); P("roadMark", B.roadMark(), 1, { grey: false });
     // Landmarks: one or two copies each, brought in when their part of the city comes round
     P("museum", B.museum(), 2, big); P("islamicArt", B.islamicArt(), 2); P("spiral", B.spiral(), 2); P("pearl", B.pearl(), 2, big); P("dohaTower", B.dohaTower(), 2); P("tornado", B.tornado(), 2); P("twist", B.twist(), 2); P("twins", B.twins(), 2); P("finish", B.finishArch(), 1, big); P("venue", B.venue(), 1, big);
     this.#ground(); this.#sky(); this.pal = { top: new THREE.Color(), hor: new THREE.Color(), sun: new THREE.Color(), power: 2, amb: 1, night: 0 };
@@ -81,6 +83,7 @@ export class City {
     while (this.fur < to) { // lamps every 24 m, and something to look at in between
       const r = this.r, d = this.fur, i = districtAt(d, this.endless); this.fur += 6; if (!this.endless && d > FINISH - 8) continue; const n = Math.round(d / 6);
       for (const s of [L, RI]) {
+        if (d < 76) { if (d >= 0 && n % 2 === 0 && Math.abs(d - 34) > 3) this.#put("eventFlag", d, s > 0 ? 5.2 : -6.6, 0, 0); continue; }
         const sea = ROUTE[i].river?.[s === L ? 0 : 1], q = r(), inn = -s * Math.PI / 2; if (n % 4 === 0) { this.#put("lamp", d, s * 5.2, 0, 0); continue; }
         if (sea) { if (n % 4 === 2) this.#put("palm", d, s * 7.3, 0, r() * 6, pick(r, LEAVES), 0.82 + r() * 0.16); else if (i === 3 && n % 8 === 1) this.#put("flag", d, s * 8.3, 0); else if (q < 0.4) this.#put("bench", d, s * 7.9, 0, inn); continue; }
         if (i === 2) { if (n % 2) { if (q < 0.6) this.#put("stall", d, s * 6.2, 0, inn, pick(r, ["#8a1538", "#1f7f86", "#c78a2a", "#4f6f4b"])); else if (q < 0.85) this.#put("camel", d, s * 6.3, 0, r() < 0.5 ? 0.15 : Math.PI - 0.15, pick(r, COATS)); } continue; }
@@ -94,7 +97,7 @@ export class City {
   #landmarks(to) {
     while ((this.big + 1) * LEN < to + 40) {
       const b = ++this.big, o = b * LEN, i = districtAt(o + 1, this.endless); if (!this.endless && b > 5) return; const at = (k, t, x, y = 0, ry = 0, s = 1, tint = "#fff") => this.#put(k, o + t, x, y, ry, tint, s, s, 70);
-      if (i < 5) at("gate" + i, b ? 14 : 46, 0);
+      if (i < 5) at("gate" + i, b ? 14 : 104, 0); if (!b) { at("startGate", 34, 0); at("roadMark", 6.5, 0); for (const x of [L, RI]) for (const t of [15, 58]) at("eventBoard", t, x * 8, 0, -x * 0.45); }
       if (i === 0) at("museum", 180, -17.5);
       if (i === 1) at("islamicArt", 176, 78, -1.5, 0.35, 0.95);
       if (i === 2) { at("spiral", 150, -34, 0, 0, 1.05); }

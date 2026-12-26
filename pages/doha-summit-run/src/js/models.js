@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Geo, FX } from "./kit.js";
 import { R } from "./atlas.js";
+import { BRAND } from "./brand.js";
 import { KIND, INK, MAROON } from "./route.js";
 const { TINT, GLASS, CURTAIN, LAMP, GLOW, DIAGRID, DOOR, PUNCH, LATTICE } = FX, W = "#fbf5ea", IRON = "#1d1a1e", LIME = "#f0e3c8", WOOD = "#7a4c2a", PALM = "#5f9440", PANE = "#8fb4c8";
 const PI = Math.PI, two = (f) => { for (const s of [1, -1]) f(s); };
@@ -123,6 +124,27 @@ export function falconWing() { const g = new Geo(); g.face([[0.1, 0.04, -0.2], [
 export const falcon = () => { const g = new Geo(); g.put(falconBody(), 0, 0, 0); g.put(falconWing(), 0, 0, 0); const w = falconWing(); for (let i = 0; i < w.p.length; i += 3) { w.p[i] *= -1; w.n[i] *= -1; } g.put(w, 0, 0, 0); return g; };
 export const horn = () => { const g = new Geo(); g.add(new THREE.ConeGeometry(0.085, 0.5, 8), KIND[0].color, GLOW, { y: 0.25 }); for (let i = 0; i < 3; i++) g.add(new THREE.TorusGeometry(0.075 - i * 0.02, 0.014, 4, 8), "#fff", GLOW, { y: 0.08 + i * 0.13, rx: PI / 2 }); return g; };
 
+/* the event, at the start of the run */
+const ASPECT = BRAND.sign[0] / BRAND.sign[1];
+/** The event's logo on its own ground, as large as fits a board of w by h that faces +z before ry. */
+function logo(g, x, y, z, w, h, ry = 0) { const b = Math.min(h, w / ASPECT), k = Math.cos(ry); g.box(x, y, z - 0.03 * k, w, h, 0.04, BRAND.ground); g.sign(R.event, x, y + (h - b) / 2, z + 0.01 * k, b * ASPECT, b, ry); }
+/** The logo, turned to read upwards. */
+function upright(g, x, y, z, w, h, ry = 0) {
+  const [u0, v0, u1, v1] = R.event, c = new THREE.Color("#fff"), co = Math.cos(ry), si = Math.sin(ry), o = g.p.length / 3;
+  [[-w / 2, 0, u0, v1], [w / 2, 0, u0, v0], [w / 2, h, u1, v0], [-w / 2, h, u1, v1]].forEach(([a, b, u, v]) => g.vert(x + a * co, y + b, z - a * si, si, 0, co, c, u, v, 10)); g.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+}
+/** The gate every run starts under: the logo over the whole street. */
+export function startGate() {
+  const g = new Geo(), H = 2.42, top = 6.75 + H + 0.35; for (const x of [-6.7, 6.7]) { g.box(x, 0, 0, 0.9, top + 0.3, 1.2, BRAND.strip); g.box(x, 0, 0, 1.6, 0.6, 1.8, INK); }
+  g.box(0, 5.2, 0, 14.2, top - 5.2, 0.8, BRAND.ground); g.box(0, top, 0, 14.6, 0.3, 1.2, BRAND.strip); two((s) => { const ry = s > 0 ? 0 : PI; logo(g, 0, 6.75, s * 0.44, 12.4, H, ry); g.sign(R.day, 0, 5.3, s * 0.45, 12.4, 1.21, ry); g.box(0, 5.2, s * 0.42, 12.5, 1.4, 0.03, BRAND.strip); }); return g;
+}
+/** A tall flag with the logo on it. */
+export function eventFlag() { const g = new Geo(); g.cyl(0, 0, 0, 0.32, 0.26, 0.22, INK, 0, 10); g.cyl(0, 0, 0, 0.06, 0.05, 6.3, "#e9e9ee", 0, 6); g.box(0.72, 0.9, 0, 1.24, 5.3, 0.05, BRAND.ground); g.box(0.72, 0.9, 0, 1.24, 0.3, 0.07, BRAND.strip); two((s) => upright(g, 0.72, 1.3, s * 0.035, 0.94, 4.8, s > 0 ? 0 : PI)); g.box(0.68, 6.2, 0, 1.3, 0.07, 0.07, "#e9e9ee"); return g; }
+/** A board beside the road. */
+export function eventBoard() { const g = new Geo(), h = 1.15, w = h * ASPECT; for (const s of [-1, 1]) g.box(s * w * 0.36, 0, 0, 0.18, 1, 0.18, INK); g.box(0, 0.9, 0, w + 0.24, h + w * 0.098 + 0.24, 0.26, BRAND.strip); two((s) => { const ry = s > 0 ? 0 : PI; logo(g, 0, 1.02 + w * 0.098, s * 0.17, w, h, ry); g.sign(R.day, 0, 1.0, s * 0.16, w, w * 0.098, ry); }); return g; }
+/** The logo on the road, read by the runner. */
+export function roadMark() { const g = new Geo(), [u0, v0, u1, v1] = R.event, c = new THREE.Color("#fff"), w = 4.1, l = 2.7; [[-w, 0, u0, v0], [w, 0, u1, v0], [w, -l, u1, v1], [-w, -l, u0, v1]].forEach(([x, z, u, v]) => g.vert(x, 0.03, z, 0, 1, 0, c, u, v, 10)); g.i.push(0, 1, 2, 0, 2, 3); return g; }
+
 /* the landmarks */
 /** An eight-pointed star made of two square rings. */
 const star = (g, r, t, hex, fx, o) => two((s) => g.add(new THREE.TorusGeometry(r, t, 4, 4), hex, fx, { ...o, rz: s > 0 ? 0 : PI / 4 }));
@@ -163,8 +185,8 @@ export function twins() { const g = new Geo(); two((s) => { g.box(s * 13, 0, 0, 
 /** The Doha Exhibition and Convention Center: glass halls under one great flat roof, and the stage in front of it. */
 export function venue() {
   const g = new Geo(), k = KIND.map((c) => c.color); g.box(0, 0, -24, 92, 17, 26, "#fff", CURTAIN); g.box(0, 17, -20, 112, 2.2, 44, "#f7f2e8"); g.box(0, 16.7, -20, 108, 0.3, 41, "#ffe2b0", GLOW, { faces: "u" }); for (let i = 0; i < 8; i++) { const x = -49 + i * 14; if (Math.abs(x) > 14) { g.bar(x, 0, -4, x - 3, 17, -1, 0.8, "#f7f2e8"); g.bar(x, 0, -4, x + 3, 17, -1, 0.8, "#f7f2e8"); } }
-  two((s) => { g.sign(R.event, s * 31, 8, -10.6, 24, 6.1); g.sign(R.sadu, s * 31, 7.2, -10.6, 24, 0.9); });
-  g.box(0, 0, -4, 24, 1.3, 9, INK); g.sign(R.sadu, 0, 0.1, 0.53, 23.8, 1.1); g.box(0, 1.3, -7.8, 24, 12, 0.6, "#5a1230"); for (let i = 0; i < 3; i++) star(g, 9.6 - i * 1.5, 0.42, k[i], GLOW, { y: 7.2, z: -7.2 + i * 0.35 }); g.box(0, 4.1, -5.4, 13.4, 3.6, 0.3, INK); g.sign(R.event, 0, 4.3, -5.22, 12.6, 3.2);
+  two((s) => { logo(g, s * 31, 8, -10.6, 24, 6.1); g.sign(R.sadu, s * 31, 7.2, -10.6, 24, 0.9); });
+  g.box(0, 0, -4, 24, 1.3, 9, INK); g.sign(R.sadu, 0, 0.1, 0.53, 23.8, 1.1); g.box(0, 1.3, -7.8, 24, 12, 0.6, "#5a1230"); for (let i = 0; i < 3; i++) star(g, 9.6 - i * 1.5, 0.42, k[i], GLOW, { y: 7.2, z: -7.2 + i * 0.35 }); g.box(0, 4.1, -5.4, 13.4, 3.6, 0.3, INK); logo(g, 0, 4.3, -5.22, 12.6, 3.2);
   for (const x of [-10.6, 10.6]) { g.box(x, 1.3, -2, 1.7, 3.4, 1.5, "#16161b"); for (const y of [2.1, 3.7]) g.add(new THREE.CircleGeometry(0.55, 14), "#5a5a68", 0, { x, y, z: -1.23 }); } for (let i = 0; i < 21; i++) g.ball(-11.5 + i * 1.15, 1.35, 0.45, 0.14, "#fff0c0", GLOW, {}, 5, 4);
   two((s) => { for (let i = 0; i < 3; i++) { const x = s * 16, z = 4 + i * 8; g.box(x, 0, z, 3.4, 1.05, 1.6, "#fff"); g.box(x, 0, z - 1.4, 3.4, 3, 0.15, k[i]); g.sign(R.sadu, x, 2.5, z - 1.31, 3.4, 0.4); g.box(x, 1.05, z, 1, 0.65, 0.08, "#23232b"); } }); return g;
 }

@@ -47,13 +47,13 @@ function clearPeople() { for (const c of G.crew) crowd.remove(c.who); for (const
 function clearPaper() { bits.clear(); paper = []; }
 
 function menu() {
-  show("menu"); clearPeople(); clearPaper(); const at = LEN * 3 + 128; track.reset(7, true, 1e8); city.reset(11, false); city.cur = { [-1]: at - 40, [1]: at - 40 }; city.fur = Math.floor((at - 60) / 6) * 6; city.cell = Math.floor((at - 60) / 12) * 12; city.big = 2; city.look(at, 1);
+  root.classList.remove("opening", "under");  show("menu"); clearPeople(); clearPaper(); const at = LEN * 3 + 128; track.reset(7, true, 1e8); city.reset(11, false); city.cur = { [-1]: at - 40, [1]: at - 40 }; city.fur = Math.floor((at - 60) / 6) * 6; city.cell = Math.floor((at - 60) / 12) * 12; city.big = 2; city.look(at, 1);
   Object.assign(G, { d: at, x: 0, y: 0, vib: 1, fever: 0, magnet: 0, fly: 0, v: 0 }); colour(1, false); U.uDust.value = 0; root.classList.remove("fever"); setHero(); for (let i = 0; i < 5; i++) G.crew.push({ who: crowd.add(FRIENDS[i]), off: i }); $("best").textContent = save.best ? `Best run ${save.best.toLocaleString("en-GB")}` : ""; $("best2").textContent = save.far ? `Furthest ${save.far.toLocaleString("en-GB")} m` : "No finish line"; route(0); snap();
 }
 function start(endless) {
   sound.start(); sound.play("tap"); clearPeople(); clearPaper(); const seed = Math.floor(Math.random() * 1e9); G.endless = endless; city.reset(seed, endless); track.reset(seed ^ 0x55, endless); setHero();
-  Object.assign(G, { d: 0, x: 0, y: 0, vy: 0, lane: 1, from: 1, support: 0, v: 0, slide: 0, score: 0, slots: [0, 0, 0], sets: 0, met: 0, safe: 0, bump: 0, fever: 0, magnet: 0, fly: 0, shake: 0, chain: 0, count: 3.2, endT: 0, trail: [], dist: -1, landed: false }); colour(0.12, false); U.uDust.value = 0.88;
-  for (let i = 0; i < 3; i++) join(crowd.add()); root.classList.remove("fever"); route(0); hud(true); show("run"); snap(); $("hint").classList.remove("off");
+  Object.assign(G, { d: 0, x: 0, y: 0, vy: 0, lane: 1, from: 1, support: 0, v: 0, slide: 0, score: 0, slots: [0, 0, 0], sets: 0, met: 0, safe: 0, bump: 0, fever: 0, magnet: 0, fly: 0, shake: 0, chain: 0, count: G.opened ? 3.2 : 4.6, endT: 0, trail: [], dist: -1, landed: false }); colour(0.12, false); U.uDust.value = 0.88;
+  for (let i = 0; i < 3; i++) join(crowd.add()); root.classList.remove("fever"); G.opened = true; root.classList.remove("under"); root.classList.add("opening"); $("say").classList.remove("go"); route(0); hud(true); show("run"); snap(); $("hint").classList.remove("off");
 }
 const join = (who) => { if (who >= 0) G.crew.push({ who, x: null, k: 0 }); };
 function colour(v, wave = true) { v = clamp(v, 0.05, 1); const u = U.uVib.value; if (wave && v > G.vib) { u.y = G.vib; u.x = v; u.z = 1; } else { u.x = u.y = v; u.z = -1e6; } G.vib = v; }
@@ -118,7 +118,7 @@ function hud(force) {
 }
 
 function run(dt) {
-  if (G.count > 0) { const a = Math.ceil(G.count - 0.2); G.count -= dt; const b = Math.ceil(G.count - 0.2); if (a !== b && b >= 0) { if (b > 0) { say(String(b)); sound.play("count"); } else { say("Go"); sound.play("go"); } } if (G.count > 0.2) return; }
+  if (G.count > 0) { const a = Math.ceil(G.count - 0.2); G.count -= dt; const b = Math.ceil(G.count - 0.2); if (a !== b && b >= 0) { if (b > 3) ; else if (b > 0) { say(String(b)); sound.play("count"); } else { root.classList.replace("opening", "under"); say("Go"); sound.play("go"); } } if (G.count > 0.2) return; }
   const top = 15 + 7.5 * (1 - Math.exp(-G.d / 800)) + (G.endless ? Math.min(5, G.d / 1400) : 0) + (G.fever > 0 ? 3 : 0) + (G.fly > 0 ? 4 : 0); G.v = damp(G.v, top, 1.8, dt); const step = G.v * dt; G.d += step; G.score += step * mult() * 0.5; for (const k of ["safe", "bump", "magnet", "slide", "chainT"]) G[k] = Math.max(0, G[k] - dt); if (G.fever > 0 && (G.fever -= dt) <= 0) { root.classList.remove("fever"); G.safe = 1; } const flew = G.fly > 0; if (flew && (G.fly -= dt) <= 0) G.safe = 1.6;
   G.x = damp(G.x, (G.lane - 1) * LANE, 13, dt); let sup = 0;
   for (const e of track.items) {
@@ -131,7 +131,7 @@ function run(dt) {
   }
   if (Math.abs(G.x - (G.lane - 1) * LANE) < 0.1) G.from = G.lane; G.support = sup; G.want = Math.max(0, (G.want ?? 0) - dt);
   if (G.fly > 0) { G.y = damp(G.y, 10, 3.2, dt); G.vy = 0; } else { G.vy -= (flew ? 12 : 27) * dt; G.y += G.vy * dt; if (G.y <= sup) { if (G.vy < -7) sound.play("land"); G.y = sup; G.vy = 0; if (G.want > 0) { G.want = 0; jump(); } } else if (sup > 0 && G.vy <= 0 && G.y - sup < 0.35) { G.y = sup; G.vy = 0; } }
-  track.build(G.d + 150, G.v); const i = districtAt(G.d, G.endless), n = Math.floor(G.d / LEN); if (n !== G.dist && G.d > 6) { G.dist = n; if (n < 5 || G.endless) say(ROUTE[i].name, ROUTE[i].zone); else say(ROUTE[5].name, TEXT.ahead); all("#route b").forEach((b, j) => b.classList.toggle("on", j <= i)); } if (G.d > 70) $("hint").classList.add("off");
+  track.build(G.d + 150, G.v); const i = districtAt(G.d, G.endless), n = Math.floor(G.d / LEN); if (n !== G.dist && G.d > 42) { G.dist = n; root.classList.remove("under"); if (n < 5 || G.endless) say(ROUTE[i].name, ROUTE[i].zone); else say(ROUTE[5].name, TEXT.ahead); all("#route b").forEach((b, j) => b.classList.toggle("on", j <= i)); } if (G.d > 70) $("hint").classList.add("off");
   if (!G.endless && G.d > FINISH - 150 && !G.audience.length) for (let k = 0; k < 12; k++) { const who = crowd.add(); if (who >= 0) G.audience.push({ who, x: (k % 2 ? 1 : -1) * (6.2 + (k % 3) * 1.2), d: FINISH + 2 + k * 1.8, p: Math.random() * 6 }); } if (!G.endless && G.d >= FINISH) win(); hud(false);
 }
 function party(dt) { // the end of the run: slow down, turn round, dance
