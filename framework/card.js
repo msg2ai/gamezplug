@@ -13,6 +13,7 @@ const ID = /^[a-z][a-z0-9-]{1,39}$/;
  * data.txt that was reviewed, so neither a contribution nor a change to a game folder alone can bring page code in.
  */
 export const PAGE_GAMES = {
+  "campus-gp": "b319a3e634f7f5a401e2a3cd1758849ae4827e8b22c7ce9bc5476b6b6543cf05",
   "canyon-glide-2": "800cb608db7b200dfcd5db03b8a38f7d34ff30843155235de1ffd16eb5bbb7ef",
   "lanyard-rush-2": "38df8b9dbbd619c5b6fad544b0d6c3a35cf3c568ce6d4ab70ed7e5d72d6e3a32",
   "urban-living-run": "7b78a9b3b3dcad2bcadcfe7177b3fbd38a0747da3313875850f3b0307d0c9700",
