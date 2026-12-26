@@ -44,7 +44,7 @@ class Game {
   }
   get livery() { return LIVERIES.find((l) => l.id === save.livery); }
   bakeEnv() { const old = this.envRT; this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 500); this.env = this.envRT.texture; old?.dispose(); for (const c of [this.car, ...(this.rivals || []).map((r) => r.car)]) if (c?.mat && "envMap" in c.mat) c.mat.envMap = this.env; }
-  makeCar() { this.car?.dispose(); this.car = new Car(this.scene, this.livery, { env: this.env, number: save.number }); }
+  makeCar() { this.car?.dispose(); this.car = new Car(this.scene, this.livery, { env: this.env, number: save.number, lite: !this.level }); }
   resize() { const q = LEVELS[this.level], w = Math.max(16, wide()), h = Math.max(16, high()), dpr = Math.min(devicePixelRatio || 1, q.cap) * this.scale * (params.has("s") ? +params.get("s") : 1); this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.H = Math.round(h * dpr); this.post.resize(Math.max(16, Math.round(w * dpr)), Math.max(16, this.H), q); }
   setLevel(i) { this.level = i; this.scale = 1; this.world.setQuality(LEVELS[i]); this.resize(); }
   /** The setup in the garage, on the car. */
@@ -57,7 +57,7 @@ class Game {
   /** mode: "race" against five rivals, "trial" for one lap alone (true for short), "accel" and "end" for the weekend's other events. */
   begin(mode, week = false) {
     mode = mode === true ? "trial" : mode || "race"; const trial = mode === "trial"; if (!week) this.week = false; this.mode = mode; box.dataset.mode = mode; if (!trial) this.dare = null; sound.start(); this.clear(); this.trial = trial; this.laps = trial || mode === "accel" ? 1 : mode === "end" ? 2 : save.laps; this.fit(); this.me.reset(trial ? -60 : -10 - 4 * 8, trial ? 0 : 2.6 * (4 % 2 ? 1 : -1)); const c = this.c;
-    if (mode === "race") { const slot = [0, 1, 2, 3, 5]; RIVALS.forEach((L, i) => { const g = slot[i], r = new Rival(c, i, -3.6 - g * 8, g % 2 ? 2.6 : -2.6, L, wet()); r.name = L.name; r.L = L; r.car = new Car(this.scene, L, { env: this.env, number: L.number, team: L.name.toUpperCase() + " RACING" }); this.rivals.push(r); }); this.me.reset(-3.6 - 4 * 8, -2.6); }
+    if (mode === "race") { const slot = [0, 1, 2, 3, 5]; RIVALS.forEach((L, i) => { const g = slot[i], r = new Rival(c, i, -3.6 - g * 8, g % 2 ? 2.6 : -2.6, L, wet()); r.name = L.name; r.L = L; r.car = new Car(this.scene, L, { env: this.env, number: L.number, team: L.name.toUpperCase() + " RACING", lite: true }); this.rivals.push(r); }); this.me.reset(-3.6 - 4 * 8, -2.6); }
     else if (trial) { const g = this.dare ?? Dare.read(wet() ? save.codeWet : save.code, c.length); if (g) this.ghost = { ...g, car: new Car(this.scene, this.dare ? LIVERIES[g.livery] : this.livery, { ghost: true }) }; }
     else if (mode === "end") { this.me.reset(-3.6, 0); this.me.eco = true; this.me.charge = 100; }
     Object.assign(this, { clock: 0, count: trial ? 3.2 : 4.6, lit: -1, lap: 0, lapAt: 0, bestLap: 0, rec: [], recT: 0, top: 0, hits: 0, place: 6, done: false, order: [], placed: new Set(), hold: 0.4 + Math.random() * 0.9, regenTotal: 0, talkAt: this.time + 3, gapAt: 9, runs: [], needle: 0, wait: 0, clash: 0, warned: {} });
