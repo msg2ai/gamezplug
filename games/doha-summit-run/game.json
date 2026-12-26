@@ -1,0 +1,32 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "doha-summit-run",
+  "name": "Doha Summit Run",
+  "summary": "A 3D run through Doha: race past the souq, the dhows and the West Bay towers, and build a startup on the way to the summit.",
+  "description": "A sand haze hangs over Doha and the doors of Web Summit Qatar are about to open. Run from the National Museum past the Old Doha Port, through Souq Waqif, along the Corniche and between the towers of West Bay to the exhibition center. Collect Idea, Build and Fund tokens: each set of three launches a startup and clears the air.\n\nThe people you meet on the way join your team and catch you when you trip. Jump the barriers, slide under the beams, let a falcon lift you over the rooftops, or run on top of the buses. Endless mode has no finish line. The full 3D run needs a browser with WebGL 2; elsewhere a simple street run plays instead. An unofficial fan game, not made by Web Summit.",
+  "category": "action",
+  "tags": ["3d", "runner", "doha", "keyboard", "touch"],
+  "author": { "name": "BizPlug", "github": "msg2ai", "url": "https://www.bizplug.ai" },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Reach the summit with as much buzz and as many people as you can.",
+    "controls": [
+      { "keys": "Left and Right", "does": "Change lane" },
+      { "keys": "Up or Space", "does": "Jump" },
+      { "keys": "Down", "does": "Slide" },
+      { "keys": "P or Escape", "does": "Pause" }
+    ],
+    "tips": [
+      "On a phone, swipe to change lane, jump and slide.",
+      "Go for the kind of token you are missing: a full set of Idea, Build and Fund launches a startup.",
+      "Ramps lead up to the roofs of the buses, where the tokens are."
+    ]
+  },
+  "theme": "synthwave",
+  "layout": "stacked",
+  "players": 1,
+  "minutes": 2,
+  "art": { "cover": "cover.svg", "alt": "A runner in a white thobe and five teammates in summit lanyards waving on the Doha Corniche, beside the pearl monument and the flag of Qatar" },
+  "prompts": ["Let's play Doha Summit Run", "Run through Doha in 3D"]
+}
