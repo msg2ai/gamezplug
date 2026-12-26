@@ -1,5 +1,6 @@
 // The game's own style and markup, put in a shadow root by game.js, so they never meet the style of the page around it.
 // Sizes follow the box the game fills (container queries), not the window: a card can be shorter than its frame.
+import { BRAND, mark } from "./brand.js";
 export const CSS = `
 :host{color-scheme:dark;--ink:#0f2744;--seed:#8edb4f;--water:#38b9f2;--sun:#ffc531;--rose:#ff8fb4;--t:env(safe-area-inset-top,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -18,6 +19,10 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 #menu header p{max-width:31ch;font-size:19px;margin-top:16px}.foot{display:grid;gap:14px;justify-items:start}
 #runners{display:flex;gap:8px}#runners button{display:flex;align-items:center;gap:8px;background:#0f2744;border-radius:14px;padding:8px 16px 8px 10px}#runners svg{width:32px;height:32px;padding:5px;border-radius:9px;background:var(--c);color:var(--ink)}#runners [aria-pressed=true]{background:#fff;color:var(--ink)}
 .acts{display:flex;gap:10px;flex-wrap:wrap}.acts span{display:block;font:500 13px/1.2 "Public Sans",sans-serif}.acts span:empty{display:none}.acts .go{min-height:64px}
+.brand{background:${BRAND.ground};border-radius:14px;overflow:hidden;text-align:center}.brand img{display:block;height:auto;max-width:100%;margin:0 auto}.brand p{background:${BRAND.strip};color:${BRAND.stripInk};font-weight:700;line-height:1.25}
+#menu .brand{width:max-content;max-width:100%;margin-bottom:18px}#menu .brand img{width:auto;height:116px;padding:12px 18px}#menu header .brand p{font-size:14px;margin:0;padding:5px 16px;max-width:none}
+#hud #opening{left:50%;top:calc(16px + var(--t));width:min(400px,calc(100% - 60px),76cqh);transform:translateX(-50%);opacity:0;visibility:hidden;border-radius:20px;box-shadow:0 10px 40px #0f274499;transition:opacity .35s,visibility .35s}#opening img{width:100%;padding:7% 8%}#opening p{font-size:clamp(15px,2.2cqw,20px);padding:9px 12px}
+.opening #hud #opening{opacity:1;visibility:visible;animation:drop .45s ease-out}@keyframes drop{from{transform:translate(-50%,-120%)}}.opening #hud>:not(#opening,#say,#hint,#b-pause){visibility:hidden}.opening #hud #b-pause{top:auto;bottom:calc(16px + var(--b))}.opening #hud #say{top:58%}.under #hud #say{top:52%}
 #hud>*{position:absolute}#pts{left:calc(20px + var(--l));top:calc(14px + var(--t));display:flex;align-items:baseline;gap:10px;text-shadow:0 2px 8px #0f2744b0}#score{font-size:44px;line-height:1;font-variant-numeric:tabular-nums}#mult{background:var(--ink);border-radius:8px;padding:1px 9px;text-shadow:none}
 #b-pause{right:calc(16px + var(--r));top:calc(12px + var(--t));width:50px;height:50px;padding:12px;background:var(--ink);border-radius:14px}
 #route{left:50%;top:calc(30px + var(--t));width:min(420px,40cqw);margin-left:max(-210px,-20cqw);height:6px;border-radius:3px;background:#fff}#done{position:absolute;left:0;top:0;height:6px;border-radius:3px;background:var(--rose)}#route b{position:absolute;top:-5px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:#fff;border:4px solid var(--ink)}#route b.on{border-color:var(--rose)}#me{position:absolute;top:-9px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:var(--sun);border:4px solid var(--ink)}
@@ -37,7 +42,11 @@ dialog{background:var(--ink);color:#fff;border:0;border-radius:18px;width:min(40
 @container (max-width:720px){#route{top:calc(82px + var(--t));left:34px;right:34px;width:auto;margin:0}#city{width:112px;padding:7px 10px 10px;font-size:14px}#city p{display:block;line-height:1.15}#city b{font-size:19px;display:block}#crewbox{padding:8px 11px 8px 7px}#crewbox span{display:none}#hud #city{left:26px;top:calc(104px + var(--t));bottom:auto;width:136px;background:none;padding:0;text-shadow:0 1px 6px #0f2744}#hud #crewbox{right:12px}#slots{gap:5px}#slots span{width:54px;font-size:14px}#slots svg{width:26px}#say{top:27%}#pop{top:47%}#hud #low{left:12px;transform:none;justify-items:start}#pop p{font-size:17px}}
 @container (max-width:720px) and (orientation:portrait){#menu{padding-inline:20px;background:linear-gradient(#0f2744d9,#0f274466 30%,#0f274400 44%,#0f274400 60%,#0f2744cc)}#menu header p{font-size:17px;margin-top:10px;max-width:36ch}.foot,#runners{width:100%}#runners{gap:6px}#runners button{flex:1 1 auto;justify-content:center;padding:6px 5px;gap:5px;font-size:15px}#runners svg{flex:none;width:22px;height:22px;padding:3px;border-radius:7px}#menu .go{flex:1 0 100%}#menu .alt{flex:1}#paused,#over{align-items:flex-end;background:linear-gradient(#0f274400 22%,#0f2744eb 50%)}dd{font-size:28px}.pane{gap:10px}}
 @container (max-width:720px) and (orientation:portrait){#menu .acts .alt{flex:1 1 40%;padding-inline:10px;line-height:1.15}}
-@container (max-height:480px){h1{font-size:46px}#menu header p{font-size:16px;margin-top:6px;max-width:36ch}.foot{gap:8px}.acts .go{min-height:52px}.pane{gap:7px}h2{font-size:32px}dd{font-size:24px}#o-rows{gap:6px;grid-template-columns:repeat(4,auto)}#visit{font-size:14px}#hint{bottom:calc(100px + var(--b))}}
+@container (max-width:720px) and (orientation:portrait){#menu .brand{margin-bottom:12px}#menu .brand img{height:98px;padding:10px 18px}.opening #hud #say{top:54%}}
+@container (max-height:480px){#menu .brand{margin-bottom:8px}#menu .brand img{height:81px;padding:6px 12px}#menu header .brand p{font-size:13px;margin:0;padding:2px 12px}h1{font-size:46px}#menu header p{font-size:16px;margin-top:6px;max-width:36ch}.foot{gap:8px}.acts .go{min-height:52px}.pane{gap:7px}h2{font-size:32px}dd{font-size:24px}#o-rows{gap:6px;grid-template-columns:repeat(4,auto)}#visit{font-size:14px}#hint{bottom:calc(100px + var(--b))}}
+#menu header>p{text-shadow:0 1px 6px #0f2744,0 0 14px #0f2744}.opening #hud #hint{opacity:0}
+@container (max-width:720px) and (max-height:660px){#menu header>p{display:none}}
+@container (max-height:480px){#menu header>p{display:none}#hud #opening{width:58cqh;top:10px}#opening p{font-size:14px;padding:5px 8px}.opening #hud #say{top:68%;font-size:52px}}
 @media(prefers-reduced-motion:reduce){#say.go,#pop p{animation-timing-function:steps(1)}#slots.done{animation:none}}
 `;
 
@@ -49,7 +58,7 @@ export const HTML = `
 </defs></svg>
 
 <section id="menu" class="scr">
-  <header><h1>Queen<br>City Run</h1><p>Charlotte is waiting for spring. Collect Seed, Water and Sun to plant startups and bring the city into bloom, and bring a crew to Seed the South.</p></header>
+  <header><div class="brand">${mark}<p>${BRAND.line}</p></div><h1>Queen<br>City Run</h1><p>Collect Seed, Water and Sun, plant startups and bring the city into bloom on the way to the summit.</p></header>
   <div class="foot">
     <div id="runners" role="group" aria-label="Choose your runner"><button type="button" style="--c:#8edb4f"><svg viewBox="0 0 24 24"><use href="#i0"/></svg>Founder</button><button type="button" style="--c:#38b9f2"><svg viewBox="0 0 24 24"><use href="#i1"/></svg>Grower</button><button type="button" style="--c:#ffc531"><svg viewBox="0 0 24 24"><use href="#i2"/></svg>Investor</button></div>
     <div class="acts"><button class="go" id="play" type="button">Run to the summit<span id="best"></span></button><button class="alt" id="endless" type="button">Endless<span id="best2"></span></button><button class="alt" id="settings" type="button">Settings</button><button class="alt" id="full" type="button" hidden>Full screen</button><button class="alt" id="exit" type="button" hidden>Back</button></div>
@@ -57,6 +66,7 @@ export const HTML = `
 </section>
 
 <section id="hud" class="scr" aria-label="Score">
+  <div id="opening" class="brand">${mark}<p>${BRAND.line}</p></div>
   <div id="pts"><b id="score">0</b><span id="mult">x1</span></div>
   <div id="route"></div>
   <button id="b-pause" type="button" aria-label="Pause (P)"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>

@@ -1,8 +1,10 @@
 # Queen City Run
 
 A 3D run through Charlotte, North Carolina, in about a minute and a half, from NoDa to the stadium, with an endless mode.
-Its theme is [Seed the South](https://www.seedthesouth.com): Seed, Water and Sun. It is unofficial: it uses the event's
-name and dates (May 17 and 18, 2027), not its logo.
+Its theme is [Seed the South](https://www.seedthesouth.com): Seed, Water and Sun. It shows the event's logo at the
+start, in the menu and at the finish. The logo belongs to Seed the South and is used with the organizers' permission; it
+is not covered by this game's license. The game is unofficial. The logo, its colours and its dates (May 17 and 18, 2027)
+are in `src/js/brand.js`.
 
 This is a **page game** ([framework/README.md](../../framework/README.md#page-games)): the run is a Three.js program,
 built from [pages/queen-city-run](../../pages/queen-city-run/) into `data.txt`. `game.js` is the simple street run

@@ -19,6 +19,8 @@ export class City {
     P("tree", B.tree(), 150, big); P("shrub", B.shrub(), 70, big); P("lamp", B.lamp(), 40, big); P("banner", B.banner(), 40, big); P("bench", B.bench(), 40, big); P("bike", B.bike(), 40, big); P("truck", B.truck(), 34, big);
     P("pennants", B.pennants(), 20); P("bulbs", B.bulbs(), 40); P("railing", B.railing(), 40, big); P("land", B.land(), 60); P("rails", B.rails(), 40, big); P("train", B.train(), 3, big);
     ROUTE.forEach((_, i) => { if (i < 5) P("gate" + i, B.gate(i), 2, big); P("street" + i, B.street(i), 6); });
+    // The start: always in full colour, so the event is the first thing to see
+    const bright = { cast: true, grey: false }; P("startGate", B.startGate(), 1, bright); P("eventFlag", B.eventFlag(), 14, bright); P("eventBoard", B.eventBoard(), 4, bright); P("roadMark", B.roadMark(), 1, { grey: false });
     // Landmarks: one or two copies each, brought in when their part of the city comes round
     P("waterTower", B.waterTower(), 2, big); P("chimney", B.chimney(), 3, big); P("crownTower", B.crownTower(), 2); P("handleTower", B.handleTower(), 2); P("flareTower", B.flareTower(), 2); P("archTower", B.archTower(), 2); P("footbridge", B.footbridge(), 6, big); P("fountain", B.fountain(), 2, big); P("finish", B.finishArch(), 1, big); P("venue", B.venue(), 1, big);
     this.#ground(); this.#sky(); this.pal = { top: new THREE.Color(), hor: new THREE.Color(), sun: new THREE.Color(), power: 2, amb: 1, night: 0 };
@@ -82,6 +84,7 @@ export class City {
     while (this.fur < to) { // lamps every 24 m, and something to look at in between
       const r = this.r, d = this.fur, i = districtAt(d, this.endless); this.fur += 6; if (!this.endless && d > FINISH - 8) continue; const n = Math.round(d / 6);
       for (const s of [L, RI]) {
+        if (d < 76) { if (d >= 0 && n % 2 === 0 && Math.abs(d - 34) > 3) this.#put("eventFlag", d, s > 0 ? 5.2 : -7.3, 0, 0); continue; }
         const q = r(), inn = -s * Math.PI / 2; if (n % 4 === 0) { this.#put("lamp", d, s * 5.2, 0, Math.PI / 2); continue; } if (n % 4 === 2) { this.#tree(d, s * 6.5, r, 0.92); continue; }
         if (i === 1 && q < 0.4) this.#put("truck", d, s * 7.6, 0, inn, pick(r, ["#ff8fb4", "#38b9f2", "#8edb4f", "#f4efe2"])); else if (q < 0.3) this.#put("banner", d, s * 5.2, 0, 0, KIND[Math.floor(r() * 3)].color); else if (q < 0.55) this.#put("bench", d, s * 6.4, 0, inn); else if (q < 0.75) this.#put("bike", d, s * 5.4, 0, 0.3 * s, pick(r, ["#ff8fb4", "#38b9f2", "#ffc531", "#fff"])); else if (q < 0.92) this.#put("shrub", d, s * 6.4, 0, r() * 6, pick(r, OAKS), 0.9);
       }
@@ -92,7 +95,7 @@ export class City {
   #landmarks(to) {
     while ((this.big + 1) * LEN < to + 40) {
       const b = ++this.big, o = b * LEN, i = districtAt(o + 1, this.endless); if (!this.endless && b > 5) return; const at = (k, t, x, y = 0, ry = 0, s = 1, tint = "#fff") => this.#put(k, o + t, x, y, ry, tint, s, s, 70);
-      if (i < 5) at("gate" + i, b ? 14 : 46, 0);
+      if (i < 5) at("gate" + i, b ? 14 : 104, 0); if (!b) { at("startGate", 34, 0); at("roadMark", 6.5, 0); for (const x of [L, RI]) for (const t of [15, 58]) at("eventBoard", t, x * 8, 0, -x * 0.45); }
       if (i === 0) at("chimney", 170, 31);
       if (i === 1) { at("waterTower", 150, -21, 0, 0.35, 0.95); at("chimney", 236, 34); }
       if (i === 2) { at("archTower", 62, 24, 0, -0.4, 0.62); at("crownTower", 124, -23, 0, 0.2, 0.6); at("handleTower", 184, 23, 0, -0.2, 0.62); at("flareTower", 242, -23, 0, 0, 0.66); }
