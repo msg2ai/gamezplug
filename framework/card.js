@@ -16,7 +16,6 @@ export const PAGE_GAMES = {
   "canyon-glide-2": "800cb608db7b200dfcd5db03b8a38f7d34ff30843155235de1ffd16eb5bbb7ef",
   "doha-summit-run": "324f5862f95e8630cf84b0e8a2b735f7631575bc74a9c07251fb1c45c2df5a31",
   "lanyard-rush-2": "38df8b9dbbd619c5b6fad544b0d6c3a35cf3c568ce6d4ab70ed7e5d72d6e3a32",
-  "queen-city-run": "02309c6a8dd31ed2d3acf7c316172d201cdbe2566c2f4c33555fbc8dca9aa0f9",
   "urban-living-run": "7b78a9b3b3dcad2bcadcfe7177b3fbd38a0747da3313875850f3b0307d0c9700",
 };
 
