@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Doha Summit Run</title>
+<meta name="claude:search" content="A 3D endless-runner style game through Doha, from the National Museum of Qatar and Souq Waqif along the Corniche to West Bay and Web Summit Qatar. The player swipes or uses arrow keys to dodge buses and cars, collects Idea, Build and Fund tokens to launch startups, and gathers a team on the way. Similar in feel to Subway Surfers.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<style>html,body,#page{margin:0;height:100%;overflow:hidden;background:#34091c}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="page"></div>
+<script type="module">
+import { mount } from "./js/game.js";
+const font = (f) => `url(fonts/${f}.woff2)`;
+mount(document.getElementById("page"), { fonts: [["Lalezar", "400", font("lalezar-400")], ["Lalezar Arabic", "400", font("lalezar-arabic-400")], ["Readex Pro", "500", font("readex-pro-500")], ["Readex Pro", "700", font("readex-pro-700")]], links: true });
+</script>
+</body>
+</html>
