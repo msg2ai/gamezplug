@@ -15,7 +15,7 @@ One of them per pull request. The five standard themes and five standard layouts
 
 The path from an idea to a game in the directory:
 
-1. **Start from a template.** `npm run new -- <id> --template arcade --category puzzle` (or `--template grid`, `3d`, `rover`, `walk`, `three`, `platformer`, `rules`,
+1. **Start from a template.** `npm run new -- <id> --template arcade --category puzzle` (or `--template grid`, `3d`, `rover`, `walk`, `voxel`, `model`, `three`, `platformer`, `rules`,
    `story`, `board`, `word` or `chat`, a game the assistant plays with you). The
    id is the game's address: lowercase letters, digits and hyphens. The category is one of `action`, `adventure`,
    `arcade`, `puzzle`, `strategy`, `simulation`, `word`, `trivia`, `learning`, `casual`, `kids-and-family`, `music`,
@@ -41,7 +41,7 @@ The path from an idea to a game in the directory:
 | Code | `game.js` starts with `function game(ctx) {`, is at most 48,000 characters, and uses none of: the page (`document`, `window`, ...), the network, timers, `eval` or `Function`, the clock (`Date`), `Math.random`, prototypes or constructors, template literals. |
 | Play | The game is played for a minute with made-up key presses (and taps and typed letters, if it asks for them), dark and light, on several days, restarting after each game over. It must not throw, stall (5 seconds for the minute) or draw anything but rect, circle, poly, line, text and its own pictures. |
 | Talking with the assistant | A game with a `chat` block asks only the questions in `game.json`, plays on from any answer, and plays without a chat too. |
-| Data and pictures | `data.txt` (optional) is plain text, at most 256,000 characters. `images/` (optional) holds at most 24 PNG, JPEG or WebP files, 256,000 bytes in all, each a real picture of its kind. |
+| Data and pictures | `data.txt` (optional) is plain text, at most 256,000 characters. A 3D model in it (`kit.d3.model`) names only points it has and holds at most 3,000 faces. `images/` (optional) holds at most 24 PNG, JPEG or WebP files, 256,000 bytes in all, each a real picture of its kind. |
 | Artwork | `cover.svg` is shapes, text, gradients and clip paths only: no scripts, event handlers, styles, outside links or images. |
 | Secrets | No secret-looking strings or key files anywhere in the pull request. |
 
@@ -49,6 +49,8 @@ The path from an idea to a game in the directory:
 
 - **Your own game.** Mechanics are free to use; a copy of an existing game's name, characters, art, sounds or levels
   is not accepted, even renamed.
+- **Models and pictures.** A 3D model (in `data.txt`, or a source in `artwork/`) or a picture is your own work or openly
+  licensed; say where it came from, and under which license, in the game's README.
 - **Open source.** Everything is MIT unless `game.json` names another open license (Apache-2.0, BSD, MPL-2.0, ISC,
   Unlicense, CC0-1.0).
 - **Good in a chat.** One player, short rounds (`minutes` in `game.json`), playable with a keyboard and with the touch

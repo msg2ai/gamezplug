@@ -150,7 +150,9 @@ artwork/<id>/        optional sources: SVG pictures that `npm run art -- <id>` p
 pages/<id>/          the sources of a page game (Canyon Glide 2.0, Lanyard Rush 2.0): a full Three.js program the framework runs in
                      the card, built into games/<id>/data.txt (maintainers; framework/README.md, "Page games")
 templates/           starter games: arcade (catch things, every HUD component), grid (a tile puzzle), 3d (a lane runner),
-                     rover (3D with groups, a follow camera and things to tap), walk (3D in first person: a stick, drag to look, two buttons),
+                     rover (3D with groups, a follow camera and things to tap),
+                     walk (3D in first person: a stick, drag to look, two buttons),
+                     voxel (3D: an island of blocks written as text), model (3D: a ship from data.txt over land as text),
                      platformer (bodies, a tile map, sprites), rules (a pushing puzzle as rules), story (interactive fiction)
                      board (three in a row against an opponent that thinks ahead), word (a daily word puzzle with a
                      word list, typed letters and a streak), three (real 3D by WebGL: a ball on a slab, with shadows)
@@ -169,7 +171,7 @@ framework/           the runtime, the kit, the standard themes and layouts, the 
   game.schema.json     the fields of game.json (editors offer them as you type)
 catalog/featured.json the games the directory features (maintainers)
 plugins/<id>.json    standalone gaming plug-ins other developers host, listed in the directory
-scripts/             npm run new | dev | check | catalog
+scripts/             npm run new | dev | check | catalog | model (a 3D model into a game's data.txt)
 docs/                guides: artwork, standalone plug-ins, publishing
 rooms/               the server for live races between friends
 ```

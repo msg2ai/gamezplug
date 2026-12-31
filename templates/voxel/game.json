@@ -1,0 +1,47 @@
+{
+  "$schema": "../../framework/game.schema.json",
+  "id": "GAME_ID",
+  "name": "GAME_NAME",
+  "summary": "One line about your game, for cards and search results.",
+  "description": "What the game is, in a few sentences.\n\nA blank line starts a new paragraph.",
+  "category": "arcade",
+  "tags": [
+    "3d",
+    "blocks",
+    "keyboard",
+    "touch"
+  ],
+  "author": {
+    "name": "AUTHOR_NAME",
+    "github": "AUTHOR_GITHUB"
+  },
+  "version": "1.0.0",
+  "license": "MIT",
+  "instructions": {
+    "goal": "Gather as many gems as you can before the time is up, and keep out of the water.",
+    "controls": [
+      {
+        "keys": "Arrow keys or WASD",
+        "does": "Run"
+      },
+      {
+        "keys": "Jump or Space",
+        "does": "Jump up a block"
+      },
+      {
+        "keys": "P or Escape",
+        "does": "Pause"
+      }
+    ],
+    "tips": [
+      "Replace these with your own tips."
+    ]
+  },
+  "theme": "nightfall",
+  "layout": "stacked",
+  "minutes": 2,
+  "art": {
+    "cover": "cover.svg",
+    "alt": "Describe your cover art for people who cannot see it"
+  }
+}

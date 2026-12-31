@@ -969,11 +969,254 @@
     });
   }
 
+  // ---- 3D worlds and models as text (framework/README.md, "Worlds and models as text") ----
+
+  /** Rows of text: a list of them, or one text cut at its line ends (an empty last line is dropped). */
+  function rowsOf(v) {
+    var rows = Array.isArray(v) ? v.map(String) : String(v === undefined || v === null ? "" : v).split(/\r?\n/);
+    while (!Array.isArray(v) && rows.length && rows[rows.length - 1] === "") rows.pop();
+    return rows;
+  }
+  /** Collects the points and faces of one piece of a world, and makes them a mesh around their own middle. */
+  function piece3() {
+    var p = [], f = [], c = [], known = {};
+    return {
+      add: function (corners, colour) {
+        f.push(corners.map(function (q) {
+          var k = q.join();
+          if (known[k] === undefined) known[k] = p.push(q) - 1;
+          return known[k];
+        }));
+        c.push(colour);
+      },
+      mesh: function (o) {
+        if (!f.length) return null;
+        var lo = p[0].slice(), hi = p[0].slice();
+        p.forEach(function (q) {
+          for (var i = 0; i < 3; i++) {
+            lo[i] = mMin(lo[i], q[i]);
+            hi[i] = mMax(hi[i], q[i]);
+          }
+        });
+        var x = (lo[0] + hi[0]) / 2, y = (lo[1] + hi[1]) / 2, z = (lo[2] + hi[2]) / 2;
+        return mesh(p.map(function (q) { return [q[0] - x, q[1] - y, q[2] - z]; }), f, "#c8ccd8", { x: x, y: y, z: z, colours: c, smooth: o.smooth, emissive: o.emissive });
+      },
+    };
+  }
+  /**
+   * A world of blocks, written as text: layers from the ground up, each a list of rows of characters as a map seen from
+   * above (the first row is the far one), or one text with an empty line between two layers. colours gives a block's hex
+   * colour for each character, or { up, side, down }; a character that has none is air. Options: size (of a block, 1),
+   * x, y, z (the middle of the world's underside, 0), pass (characters that stop nobody, such as water), merge (the
+   * longest side of a face, in blocks, 4), layer, emissive.
+   *
+   * It goes into a scene like any mesh. Faces between two blocks are left out, and neighbours of one colour are one face.
+   * It also answers: at(x, y, z), the character there ("" outside); height(x, z, below), the top of the highest
+   * block there (that is not above `below`), or null; hits(box), whether a box { x, y, z, w, h, d } is in a block; and
+   * find(ch), the middle of every cell with that character, for spawn points. Build it once, outside draw.
+   */
+  function voxel(layers, colours, o) {
+    o = o || {};
+    colours = colours || {};
+    var s = Number(o.size) > 0 ? Number(o.size) : 1, pass = String(o.pass || ""), longest = clamp(mRound(Number(o.merge) || 4), 1, 256);
+    var map = (Array.isArray(layers) ? layers : String(layers || "").replace(/\r/g, "").replace(/^\n+|\n+$/g, "").split(/\n\n+/)).map(rowsOf);
+    var size = [0, map.length, 0];
+    map.forEach(function (rows) {
+      size[2] = mMax(size[2], rows.length);
+      rows.forEach(function (row) { size[0] = mMax(size[0], row.length); });
+    });
+    var from = [(Number(o.x) || 0) - (size[0] * s) / 2, Number(o.y) || 0, (Number(o.z) || 0) - (size[2] * s) / 2];
+    // The character of a cell; cells are counted from the left, the ground and the near side.
+    function cell(x, y, z) {
+      var row = y >= 0 && y < size[1] && z >= 0 ? map[y][size[2] - 1 - z] : "";
+      return (row && row.charAt(x)) || "";
+    }
+    function colourOf(ch, axis, way) {
+      var c = ch && Object.hasOwn(colours, ch) ? colours[ch] : "";
+      return c && typeof c === "object" ? (axis !== 1 ? c.side : way > 0 ? c.up : c.down) || c.side || c.up || "" : c;
+    }
+    function isBlock(ch) {
+      return Boolean(ch) && Object.hasOwn(colours, ch) && Boolean(colours[ch]);
+    }
+    function clear(ch) {
+      var c = colourOf(ch, 0, 1);
+      return typeof c === "string" && c.length === 9;
+    }
+    // The colour of a block's face, or "" when it has none or another block is against it. Water shows what is under it.
+    function face(at, axis, way) {
+      var ch = cell(at[0], at[1], at[2]);
+      if (!isBlock(ch)) return "";
+      var by = at.slice();
+      by[axis] += way;
+      var next = cell(by[0], by[1], by[2]);
+      return isBlock(next) && (next === ch || !clear(next)) ? "" : colourOf(ch, axis, way);
+    }
+    var pieces = [], C = 8;
+    function build(x0, y0, z0) {
+      var lo = [x0, y0, z0], piece = piece3();
+      for (var axis = 0; axis < 3; axis++) for (var way = -1; way <= 1; way += 2) {
+        var u = (axis + 1) % 3, v = (axis + 2) % 3;
+        var nu = mMin(C, size[u] - lo[u]), nv = mMin(C, size[v] - lo[v]);
+        for (var n = lo[axis]; n < mMin(size[axis], lo[axis] + C); n++) {
+          var flat = [], any = false, at = [0, 0, 0], i, j;
+          at[axis] = n;
+          for (j = 0; j < nv; j++) for (i = 0; i < nu; i++) {
+            at[u] = lo[u] + i;
+            at[v] = lo[v] + j;
+            var c = face(at, axis, way);
+            flat.push(c);
+            any = any || Boolean(c);
+          }
+          // One colour, as wide as it goes and then as far as that whole width goes.
+          for (j = 0; any && j < nv; j++) for (i = 0; i < nu; i++) {
+            c = flat[j * nu + i];
+            if (!c) continue;
+            var w = 1, h = 1, a, b;
+            while (w < longest && i + w < nu && flat[j * nu + i + w] === c) w++;
+            grow: for (; h < longest && j + h < nv; h++) for (a = 0; a < w; a++) if (flat[(j + h) * nu + i + a] !== c) break grow;
+            for (b = 0; b < h; b++) for (a = 0; a < w; a++) flat[(j + b) * nu + i + a] = "";
+            piece.add((way > 0 ? [[0, 0], [w, 0], [w, h], [0, h]] : [[0, 0], [0, h], [w, h], [w, 0]]).map(corner), c);
+          }
+        }
+      }
+      function corner(q) {
+        var p = [0, 0, 0];
+        p[axis] = from[axis] + (n + (way > 0 ? 1 : 0)) * s;
+        p[u] = from[u] + (lo[u] + i + q[0]) * s;
+        p[v] = from[v] + (lo[v] + j + q[1]) * s;
+        return p;
+      }
+      var m = piece.mesh(o);
+      if (m) pieces.push(m);
+    }
+    for (var y = 0; y < size[1]; y += C) for (var z = 0; z < size[2]; z += C) for (var x = 0; x < size[0]; x += C) build(x, y, z);
+
+    function cellAt(p, axis) {
+      return Math.floor((p - from[axis]) / s);
+    }
+    function stops(ch) {
+      return isBlock(ch) && pass.indexOf(ch) < 0;
+    }
+    var world = group(pieces, { layer: o.layer });
+    world.size = size.map(function (n) { return n * s; });
+    world.at = function (x, y, z) {
+      return cell(cellAt(x, 0), cellAt(y, 1), cellAt(z, 2));
+    };
+    world.height = function (x, z, below) {
+      var cx = cellAt(x, 0), cz = cellAt(z, 2);
+      for (var cy = below === undefined ? size[1] - 1 : mMin(size[1] - 1, Math.floor((below - from[1]) / s + 1e-6) - 1); cy >= 0; cy--) if (stops(cell(cx, cy, cz))) return from[1] + (cy + 1) * s;
+      return null;
+    };
+    world.hits = function (b) {
+      // As with d3.overlap, a box that only touches a block is not in it.
+      var e = s * 1e-6, x2 = cellAt(b.x + b.w / 2 - e, 0), y2 = cellAt(b.y + b.h / 2 - e, 1), z2 = cellAt(b.z + b.d / 2 - e, 2);
+      for (var cy = mMax(0, cellAt(b.y - b.h / 2 + e, 1)); cy <= mMin(y2, size[1] - 1); cy++) for (var cz = mMax(0, cellAt(b.z - b.d / 2 + e, 2)); cz <= mMin(z2, size[2] - 1); cz++) for (var cx = mMax(0, cellAt(b.x - b.w / 2 + e, 0)); cx <= mMin(x2, size[0] - 1); cx++) if (stops(cell(cx, cy, cz))) return true;
+      return false;
+    };
+    world.find = function (ch) {
+      var out = [];
+      for (var cy = 0; cy < size[1]; cy++) for (var cz = 0; cz < size[2]; cz++) for (var cx = 0; cx < size[0]; cx++) if (cell(cx, cy, cz) === ch) out.push({ x: from[0] + (cx + 0.5) * s, y: from[1] + (cy + 0.5) * s, z: from[2] + (cz + 0.5) * s });
+      return out;
+    };
+    return world;
+  }
+
+  /**
+   * Land, from a map of heights: rows of digits as seen from above (the first row is the far one), a list or one text.
+   * Every digit is the height of one corner of the land's squares; any other character is a hole. Options: size (of a
+   * square, 1), high (how much one digit is, half a square), x, y, z (its middle, at height 0), colour, colours (a list:
+   * the colour at height 0, 1, 2...), smooth, emissive, layer. It goes into a scene like any mesh and is seen from above.
+   * height(x, z) is the height of the land there, or null outside it and in a hole: hand it to d3.step as the ground.
+   */
+  function terrain3(rows, o) {
+    o = o || {};
+    rows = rowsOf(rows);
+    var s = Number(o.size) > 0 ? Number(o.size) : 1, high = o.high === undefined ? s / 2 : Number(o.high) || 0, base = Number(o.y) || 0;
+    var cols = rows.reduce(function (n, row) { return mMax(n, row.length); }, 0) - 1, deep = rows.length - 1;
+    var left = (Number(o.x) || 0) - (cols * s) / 2, near = (Number(o.z) || 0) - (deep * s) / 2;
+    var tones = Array.isArray(o.colours) && o.colours.length ? o.colours : [o.colour || "#7fa05a"];
+    // The digit at a corner, counted from the left and from the near side; NaN where there is none.
+    function digit(c, r) {
+      var ch = (rows[deep - r] || "").charAt(c);
+      return ch >= "0" && ch <= "9" ? Number(ch) : NaN;
+    }
+    // The corners of a square: near left, far left, far right, near right.
+    function square(c, r) {
+      return [digit(c, r), digit(c, r + 1), digit(c + 1, r + 1), digit(c + 1, r)];
+    }
+    var pieces = [], C = 8;
+    for (var r0 = 0; r0 < deep; r0 += C) for (var c0 = 0; c0 < cols; c0 += C) {
+      var piece = piece3();
+      for (var r = r0; r < mMin(deep, r0 + C); r++) for (var c = c0; c < mMin(cols, c0 + C); c++) {
+        var q = square(c, r);
+        if (!(q[0] + q[1] + q[2] + q[3] >= 0)) continue;
+        var x = left + c * s, z = near + r * s;
+        var p = [[x, base + q[0] * high, z], [x, base + q[1] * high, z + s], [x + s, base + q[2] * high, z + s], [x + s, base + q[3] * high, z]];
+        // A square that is not flat is two triangles.
+        var parts = q[0] + q[2] === q[1] + q[3] ? [[0, 1, 2, 3]] : [[0, 1, 2], [0, 2, 3]];
+        parts.forEach(function (idx) {
+          var sum = 0;
+          idx.forEach(function (i) { sum += q[i]; });
+          piece.add(idx.map(function (i) { return p[i]; }), tones[mMin(tones.length - 1, mRound(sum / idx.length))]);
+        });
+      }
+      var m = piece.mesh(o);
+      if (m) pieces.push(m);
+    }
+    var land = group(pieces, { layer: o.layer });
+    land.size = [mMax(0, cols) * s, 9 * high, mMax(0, deep) * s];
+    land.height = function (x, z) {
+      var u = (x - left) / s, v = (z - near) / s;
+      if (!(u >= 0 && v >= 0 && u <= cols && v <= deep) || cols < 1 || deep < 1) return null;
+      var c = mMin(cols - 1, Math.floor(u)), r = mMin(deep - 1, Math.floor(v)), q = square(c, r);
+      u -= c;
+      v -= r;
+      if (!(q[0] + q[1] + q[2] + q[3] >= 0)) return null;
+      return base + high * (v >= u ? q[0] + (q[1] - q[0]) * v + (q[2] - q[1]) * u : q[0] + (q[3] - q[0]) * u + (q[2] - q[3]) * v);
+    };
+    return land;
+  }
+
+  /**
+   * A model written as text, as a mesh: keep it in data.txt and read it with kit.part. Its first line is "model"; then,
+   * a line each: "v x y z", a point; "c #rrggbb", the colour of the faces after it; "g name", the group they belong
+   * to; "f 1 2 3 4", a face by the numbers of its points (from 1), in the order that goes clockwise seen from
+   * outside; "#", a note. Options are those of a mesh, and paint ({ group name: hex colour }, over the text's own)
+   * and or (what to use when the text holds no model: a game must start without its data too). npm run model makes this
+   * text from an OBJ, glTF or MagicaVoxel file.
+   */
+  function model3(text, o) {
+    o = o || {};
+    var p = [], f = [], fc = [], colour = "#c8ccd8", over = "", kind = "", paint = o.paint || {};
+    rowsOf(text).forEach(function (line) {
+      var w = line.trim().split(/\s+/);
+      if (!w[0] || w[0].charAt(0) === "#") return;
+      // The first word says what the text is.
+      kind = kind || w[0];
+      if (kind !== "model") return;
+      if (w[0] === "v") p.push([Number(w[1]) || 0, Number(w[2]) || 0, Number(w[3]) || 0]);
+      else if (w[0] === "c") colour = rgb(w[1]) ? w[1] : colour;
+      else if (w[0] === "g") over = Object.hasOwn(paint, w[1]) ? paint[w[1]] : "";
+      else if (w[0] === "f" && f.length < D3_MAX_FACES) {
+        f.push(w.slice(1).map(function (n) { return Number(n) - 1; }));
+        fc.push(over || colour);
+      }
+    });
+    // Only faces whose points are all there.
+    var good = f.map(function (idx) { return idx.length > 2 && idx.every(function (i) { return p[i]; }); });
+    var keep = function (_, i) { return good[i]; };
+    f = f.filter(keep);
+    if (!f.length && o.or) return o.or;
+    return mesh(p, f, "#c8ccd8", extend({ colours: fc.filter(keep) }, o));
+  }
+
   var d3 = Object.freeze({
     camera: camera,
     render: render,
     project: project,
     mesh: mesh,
+    model: model3,
+    terrain: terrain3,
     box: box,
     pyramid: pyramid,
     cylinder: cylinder,
@@ -3891,6 +4134,7 @@
     ui: ui,
     sounds: SOUNDS.slice(),
     d3: d3,
+    voxel: voxel,
     three: three,
     clamp: clamp,
     lerp: lerp,

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { PAGE_GAMES } from "./card.js";
 import { svgProblems } from "./svg.js";
 
-export const LIMITS = { code: 48_000, shapes: 4000, playSteps: 3600, playMs: 5000, botSteps: 36_000, botMs: 10_000, data: 256_000, images: 24, imageBytes: 256_000, page: 1_000_000 };
+export const LIMITS = { code: 48_000, shapes: 4000, modelFaces: 3000, playSteps: 3600, playMs: 5000, botSteps: 36_000, botMs: 10_000, data: 256_000, images: 24, imageBytes: 256_000, page: 1_000_000 };
 export const CATEGORIES = [
   { id: "action", name: "Action" },
   { id: "adventure", name: "Adventure" },
@@ -159,6 +159,53 @@ export function dataProblems(data) {
   if (data.length > LIMITS.data) out.push(`data.txt is ${data.length} characters; at most ${LIMITS.data}.`);
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/.test(data)) out.push("data.txt must be plain UTF-8 text: no control characters or bytes that are not text.");
   if (SECRET.test(data)) out.push("data.txt looks like it holds a secret.");
+  out.push(...modelProblems(data));
+  return out;
+}
+
+/**
+ * The problems with the models in a data.txt (kit.d3.model): the parts whose first line is "model". kit.d3.model passes
+ * over what it cannot use, so that a game never stops; here each mistake is named, with its part and its line.
+ */
+export function modelProblems(data) {
+  const out = [];
+  const most = LIMITS.modelFaces;
+  const parts = [{ name: "", at: 0, lines: [] }];
+  data.split(/\r?\n/).forEach((line, i) => {
+    const head = /^\[([A-Za-z0-9_-]{1,32})\]\s*$/.exec(line);
+    if (head) parts.push({ name: head[1], at: i + 1, lines: [] });
+    else parts[parts.length - 1].lines.push(line.trim());
+  });
+  for (const part of parts) {
+    const first = part.lines.find((l) => l && !l.startsWith("#"));
+    if (!first || first.split(/\s+/)[0] !== "model") continue;
+    const say = (what, i) => out.push(`data.txt, model ${part.name ? "[" + part.name + "]" : "(before the first part)"}${i === undefined ? "" : `, line ${part.at + i + 1}`}: ${what}`);
+    const points = part.lines.filter((l) => /^v\s/.test(l)).length;
+    let faces = 0, wrong = 0, begun = false;
+    part.lines.forEach((line, i) => {
+      const w = line.split(/\s+/);
+      let no = "";
+      if (!line || line.startsWith("#")) return;
+      if (!begun) return void (begun = true);
+      if (w[0] === "f") {
+        faces++;
+        const bad = w.slice(1).find((n) => !/^[1-9]\d*$/.test(n) || Number(n) > points);
+        if (w.length < 4) no = "a face needs at least 3 points.";
+        else if (bad !== undefined) no = `a face names point ${bad.slice(0, 20)}, and the model has points 1 to ${points}.`;
+        else if (new Set(w.slice(1)).size < w.length - 1) no = "a face names one point twice.";
+      } else if (w[0] === "v") {
+        if (w.length !== 4 || !w.slice(1).every((n) => /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(n))) no = "a point is three numbers: v x y z.";
+      } else if (w[0] === "c") {
+        if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(w[1] ?? "")) no = "a colour is written c #rrggbb.";
+      } else if (w[0] === "g") {
+        if (!w[1]) no = "a group needs a name.";
+      } else no = `"${w[0].slice(0, 20)}" is not one of v, f, c and g.`;
+      if (no && ++wrong <= 3) say(no, i);
+    });
+    if (wrong > 3) say(`${wrong - 3} more lines like these.`);
+    if (!faces) say("it has no faces.");
+    if (faces > most) say(`it has ${faces} faces; the renderer shows at most ${most} (npm run model -- <file> --faces <n> makes it simpler).`);
+  }
   return out;
 }
 

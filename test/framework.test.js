@@ -2547,3 +2547,242 @@ test("live rooms: only a game that asks may connect, only to the room server, an
   const domains = async (opts) => { const s = createServer(b, opts), ask = async (method, params = {}) => (await s.handle({ jsonrpc: "2.0", id: 1, method, params })).body.result; const { resources } = await ask("resources/list"); const { contents } = await ask("resources/read", { uri: resources[0].uri }); return [contents[0]._meta.ui.csp.connectDomains, contents[0]._meta["openai/widgetCSP"]?.connect_domains]; };
   assert.deepEqual((await domains({ kind: "game", gameId: "campus-gp", rooms: at }))[0], [at]); assert.deepEqual((await domains({ kind: "game", gameId: "canyon-glide-2", rooms: at }))[0], []); assert.deepEqual((await domains({ kind: "game", gameId: "campus-gp" }))[0], []);
 });
+
+// ---- Worlds and models as text: kit.voxel, kit.d3.terrain, kit.d3.model and npm run model ----
+
+/** Every face of a list of meshes: its corners in the world and the way it looks. */
+const facesOf = (meshes) => meshes.flatMap((m) => m.f.map((f, i) => ({ at: f.map((k) => m.p[k]), n: m.n[i], c: (m.fc && m.fc[i]) || m.c })));
+const areaOf = (f) => { let n = 0; for (let i = 2; i < f.at.length; i++) { const [a, b, c] = [f.at[0], f.at[i - 1], f.at[i]], u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]); n += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return n; };
+/** The space inside closed faces that look outward: a mirrored or inside-out model gives another number. */
+const volumeOf = (faces) => faces.reduce((n, f) => n + (areaOf(f) * f.at[0].reduce((d, v, k) => d + v * f.n[k], 0)) / 3, 0);
+
+test("kit.voxel: hidden faces are left out, neighbours of one colour are one face, and all of them look outward", async () => {
+  const kit = await kitOf();
+  const solid = Array(3).fill(["###", "###", "###"]);
+  const each = facesOf(kit.voxel(solid, { "#": "#808080" }, { merge: 1 }).group);
+  assert.equal(each.length, 54, "27 blocks have 162 faces, and 108 of them are against each other");
+  close([volumeOf(each)], [27], 1e-9);
+  const merged = facesOf(kit.voxel(solid, { "#": "#808080" }).group);
+  assert.equal(merged.length, 6);
+  close([volumeOf(merged), merged.reduce((n, f) => n + areaOf(f), 0)], [27, 54], 1e-9);
+  // Bigger than one piece: the pieces meet without faces between them.
+  const wide = kit.voxel([Array(20).fill("#".repeat(20))], { "#": "#808080" });
+  assert.ok(wide.group.length > 1);
+  close([volumeOf(facesOf(wide.group)), facesOf(wide.group).reduce((n, f) => n + areaOf(f), 0)], [400, 880], 1e-9);
+  // A colour for each side; a block of another colour hides a face too, but see-through water does not.
+  const pair = facesOf(kit.voxel([["gr"]], { g: { up: "#00ff00", side: "#aa5500" }, r: "#ff0000" }).group);
+  assert.equal(pair.length, 10);
+  assert.equal(pair.find((f) => f.n[1] > 0.9 && f.at[0][0] <= 0).c, "#00ff00");
+  assert.equal(facesOf(kit.voxel([["ww"]], { w: "#0000ff80" }).group).length, 6);
+  assert.equal(facesOf(kit.voxel([["rw"]], { r: "#ff0000", w: "#0000ff80" }).group).length, 11, "the stone shows through the water, the water has no face against the stone");
+  // Text with an empty line between two layers is the same world as lists.
+  assert.deepEqual(plain(kit.voxel("ab\n.a\n\n.b\n", { a: "#111111", b: "#222222" }).group), plain(kit.voxel([["ab", ".a"], [".b"]], { a: "#111111", b: "#222222" }).group));
+  for (const nothing of [undefined, "", [], [[]], [["..."]]]) assert.deepEqual(plain(kit.d3.render(kit.d3.camera(), [kit.voxel(nothing, { "#": "#808080" })])), []);
+});
+
+test("kit.voxel: the world answers where its blocks are", async () => {
+  const kit = await kitOf();
+  const w = kit.voxel([["ggg", "gwg", "ggg"], ["r..", "...", "..P"], ["r..", "...", "..."]], { g: "#00aa00", r: "#888888", w: "#0000ff80" }, { pass: "w", size: 2, x: 10, y: 1, z: 20 });
+  assert.deepEqual(plain(w.size), [6, 6, 6]);
+  // The first row is the far one.
+  assert.equal(w.at(8, 4, 22), "r");
+  assert.equal(w.at(8, 4, 18), ".");
+  assert.equal(w.at(10, 2, 20), "w");
+  assert.equal(w.at(99, 2, 20), "");
+  assert.deepEqual(plain(w.find("P")), [{ x: 12, y: 4, z: 18 }]);
+  assert.deepEqual([w.height(8, 22), w.height(8, 22, 5), w.height(8, 22, 4.9), w.height(12, 18), w.height(10, 20), w.height(99, 0)], [7, 5, 3, 3, null, null]);
+  const box = (x, y, z) => w.hits({ x, y, z, w: 1, h: 2, d: 1 });
+  assert.deepEqual([box(8, 4, 22), box(9.5, 4, 22), box(9.4, 4, 22), box(12, 4, 18), box(12, 3.9, 18), box(10, 2, 20)], [true, false, true, false, true, false]);
+  // A body lands on it.
+  const b = kit.d3.body(8, 12, 22, 0.8, 1, 0.8, { gravity: 20 });
+  for (let i = 0; i < 200; i++) { const feet = b.y - 0.45; kit.d3.step(b, (x, z) => w.height(x, z, feet)); }
+  close([b.y], [7.5], 1e-9);
+  assert.ok(b.on.down);
+});
+
+test("kit.voxel: a block world is painted in the right order", async () => {
+  const kit = await kitOf(), d3 = kit.d3;
+  const tall = (x, z) => 2 + Math.round(1.5 * Math.sin(x * 0.8) + 1.5 * Math.cos(z * 0.6)) + (x % 7 === 3 && z % 5 === 2 ? 3 : 0);
+  const layers = Array.from({ length: 9 }, (_, y) => Array.from({ length: 14 }, (_, z) => Array.from({ length: 14 }, (_, x) => (y <= tall(x, z) ? "#" : ".")).join("")));
+  const world = kit.voxel(layers, { "#": "#808080" });
+  // Every face gets a colour of its own, so what a spot shows says which face was painted there last.
+  let n = 1;
+  const faces = new Map();
+  const marked = world.group.map((m) => ({ ...m, emissive: true, fc: m.f.map((f, i) => { const c = "#" + (n++).toString(16).padStart(6, "0"); faces.set(c, { p: m.p[f[0]], n: m.n[i] }); return c; }) }));
+  let seen = 0, wrong = 0;
+  for (const [yaw, pitch, far] of [[0.6, -0.5, 20], [2.2, -0.9, 18], [4, -0.3, 16]]) {
+    const cam = d3.orbit(d3.camera({ width: 120, height: 120, far: 200 }), { x: 0, y: 3, z: 0 }, yaw, pitch, far);
+    const shapes = d3.render(cam, marked);
+    for (let y = 2.5; y < 120; y += 5) for (let x = 2.5; x < 120; x += 5) {
+      const ray = d3.ray(cam, x, y), hit = d3.hit(ray, marked);
+      if (!hit) continue;
+      const shape = shapes.findLast((s) => { let more = false, less = false; for (let i = 2; i < s.length; i += 2) { const j = i + 2 < s.length ? i + 2 : 2, side = (s[j] - s[i]) * (y - s[i + 1]) - (s[j + 1] - s[i + 1]) * (x - s[i]); more ||= side > 0; less ||= side < 0; } return !(more && less); });
+      const f = shape && faces.get(shape[1]);
+      const at = f ? [0, 1, 2].reduce((d, k) => d + (f.p[k] - ray[k]) * f.n[k], 0) / [0, 1, 2].reduce((d, k) => d + ray[k + 3] * f.n[k], 0) : 0;
+      seen++;
+      if (Math.abs(at - hit.distance) > 0.15) wrong++;
+    }
+  }
+  assert.ok(seen > 300);
+  assert.ok(wrong / seen < 0.01, `${wrong} of ${seen} spots show a face that is behind another`);
+});
+
+test("kit.d3.terrain: the height it answers is the height it is painted at", async () => {
+  const kit = await kitOf(), d3 = kit.d3;
+  const land = d3.terrain(["0124", "1 35", "2269", "0123"], { size: 2, high: 0.5, x: 3, y: 1, z: -4, colours: ["#000001", "#000002", "#000003"] });
+  assert.deepEqual(plain(land.size), [6, 4.5, 6]);
+  // Its corners: the first row is the far one.
+  assert.deepEqual([land.height(4, -1), land.height(6, -1), land.height(0, -7), land.height(6, -5)], [2, 3, 1, 5.5]);
+  assert.deepEqual([land.height(-0.1, -4), land.height(3, 0), land.height(1, -2)], [null, null, null], "outside it, and in a hole");
+  let on = 0;
+  for (let x = 0.05; x < 6; x += 0.37) for (let z = -6.95; z < -1; z += 0.41) {
+    const h = land.height(x, z), hit = d3.hit([x, 50, z, 0, -1, 0], [land]);
+    assert.equal(h === null, hit === null);
+    if (hit) { close([hit.y], [h], 1e-9); on++; }
+  }
+  assert.ok(on > 80);
+  assert.ok(facesOf(land.group).every((f) => f.n[1] > 0));
+  assert.equal(facesOf(d3.terrain(["000", "000", "000"]).group).length, 4, "a flat square is one face");
+  assert.ok(facesOf(land.group).some((f) => f.c === "#000003"), "the last colour is for all that is higher");
+  for (const nothing of ["", "5", "123", []]) assert.equal(d3.terrain(nothing).height(0, 0), null);
+});
+
+const TETRA = "# mine\nmodel\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\ng base\nc #ff0000\nf 1 3 2\nf 1 2 4\ng tip\nc #00ff00\nf 1 4 3\nf 2 3 4\n";
+test("kit.d3.model reads a model from a part of data.txt, and the checker names what is wrong with one", async () => {
+  const kit = await kitOf(), d3 = kit.d3;
+  const m = d3.model(kit.part("[words]\nmodel boat\n[tetra]\r\n" + TETRA.replace(/\n/g, "\r\n") + "[more]\nx", "tetra"), { x: 5, paint: { tip: "#0000ff" } });
+  assert.deepEqual([m.p.length, m.f.length, plain(m.fc), m.at[0]], [4, 4, ["#ff0000", "#ff0000", "#0000ff", "#0000ff"], 5]);
+  close([volumeOf(facesOf([d3.model(TETRA)]))], [1 / 6], 1e-9);
+  const box = d3.box(0, 0, 0, 1, 1, 1, "#ffffff");
+  for (const none of ["", undefined, "cat dog", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3"]) {
+    assert.equal(d3.model(none, { or: box }), box);
+    assert.deepEqual(plain(d3.render(d3.camera(), [d3.model(none)])), []);
+  }
+  // A game does not stop at a bad face; the checker does.
+  assert.equal(d3.model(TETRA + "f 1 2 9\nf 1 2\n").f.length, 4);
+  const { modelProblems, dataProblems, LIMITS } = checks;
+  assert.equal(LIMITS.modelFaces, d3.maxFaces);
+  assert.deepEqual(modelProblems(TETRA + "[words]\nmodelling clay\nv is a letter\n"), []);
+  assert.deepEqual(dataProblems("[a]\nword\n[ship]\n" + TETRA + "f 1 2 9\n"), ["data.txt, model [ship], line 18: a face names point 9, and the model has points 1 to 4."]);
+  const says = (more, what) => assert.match(modelProblems("[ship]\n" + TETRA + more).join("\n"), what);
+  says("f 0 1 2", /\[ship\], line 16: a face names point 0/);
+  says("f 1/1 2/2 3/3", /names point 1\/1/);
+  says("f 1 2", /at least 3 points/);
+  says("f 1 2 2", /one point twice/);
+  says("v 1 2", /three numbers/);
+  says("c red", /c #rrggbb/);
+  says("usemtl x", /"usemtl" is not one of/);
+  assert.match(modelProblems("model\nv 0 0 0\n").join(), /before the first part\): it has no faces/);
+  assert.match(modelProblems("[big]\n" + TETRA + "f 1 2 3\n".repeat(LIMITS.modelFaces)).join(), /\[big\]: it has 3004 faces; the renderer shows at most 3000/);
+  assert.equal(modelProblems("[bad]\nmodel\n" + "f 7 8 9\n".repeat(50)).length, 4, "three of them are named, and the rest counted");
+});
+
+/** A ball as an .obj, in that format's own axes: rings of squares, two materials. */
+function objBall(rings, around) {
+  const out = ["mtllib ball.mtl", "o Ball"], at = (i, j) => (i === 0 ? 1 : i === rings ? 2 : 3 + (i - 1) * around + (j % around));
+  out.push("v 0 1 0", "v 0 -1 0");
+  for (let i = 1; i < rings; i++) for (let j = 0; j < around; j++) { const a = (i / rings) * Math.PI, b = (j / around) * Math.PI * 2; out.push(`v ${Math.sin(a) * Math.cos(b)} ${Math.cos(a)} ${Math.sin(a) * Math.sin(b)}`); }
+  for (let i = 0; i < rings; i++) {
+    if (i === 0) out.push("usemtl Sea Blue"); else if (i === rings / 2) out.push("usemtl sand");
+    for (let j = 0; j < around; j++) out.push("f " + [...new Set([at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)])].map((v) => v + "//1").join(" "));
+  }
+  return out.join("\n");
+}
+test("npm run model: OBJ, glTF and MagicaVoxel models come through whole, the right way round, and within their budget", async () => {
+  const { readObj, readGltf, readVox, reduce, write, putPart } = await import("../scripts/model.js");
+  const kit = await kitOf(), d3 = kit.d3;
+  const back = (model, most = 3000, o) => { const text = write(reduce(model, most), o); assert.deepEqual(checks.modelProblems(text), []); return d3.model(text); };
+
+  // OBJ: a ball of 16 x 24 faces, whole and then in 120.
+  const ball = readObj(objBall(16, 24), "newmtl Sea Blue\nKd 0 0 1\nnewmtl sand\nKd 1 0.5 0\n");
+  const whole = back(ball);
+  assert.equal(whole.f.length, 384);
+  const size = volumeOf(facesOf([whole]));
+  assert.ok(size > 4 && size < 4.19, "a ball's faces look outward");
+  assert.deepEqual([...new Set(whole.fc)].sort(), ["#0000ff", "#ffbc00"]);
+  assert.match(write(ball), /\ng Sea-Blue\nc #0000ff\nf /);
+  for (const most of [200, 120, 40]) {
+    const less = back(ball, most), v = volumeOf(facesOf([less]));
+    assert.ok(less.f.length <= most && less.f.length > most * 0.6, `${less.f.length} faces of at most ${most}`);
+    assert.ok(v > size * (most > 100 ? 0.93 : 0.75) && v < size * 1.03, `it keeps its shape: ${v} of ${size}`);
+    assert.equal(new Set(less.fc).size, 2, "and both its colours");
+  }
+  // A shape that is not the same from every side shows a mirrored axis: a spike to the right (+x) and away (OBJ -z).
+  const spike = readObj("v 0 0 0\nv 3 0 0\nv 0 1 0\nv 0 0 -2\nf 1 2 3\nf 1 4 2\nf 1 3 4\nf 2 4 3\n");
+  const kept = d3.model(write(spike));
+  assert.deepEqual(plain(kept.p).sort(), [[-1.5, -0.5, -1], [-1.5, -0.5, 1], [-1.5, 0.5, -1], [1.5, -0.5, -1]]);
+  close([volumeOf(facesOf([kept]))], [1], 1e-6);
+  const sized = d3.model(write(spike, { size: 6, floor: true, digits: 2 }));
+  assert.deepEqual([Math.max(...sized.p.map((p) => p[0])), Math.min(...sized.p.map((p) => p[1]))], [3, 0]);
+
+  // glTF: a cube of 12 triangles in a node that moves, turns and mirrors it, as .gltf and as .glb.
+  const P = [], I = [];
+  for (const axis of [0, 1, 2]) for (const way of [-1, 1]) {
+    const at = P.length / 3, corner = (a, b) => { const p = [0, 0, 0]; p[axis] = way; p[(axis + 1) % 3] = a * way; p[(axis + 2) % 3] = b; P.push(...p); };
+    corner(-1, -1); corner(1, -1); corner(1, 1); corner(-1, 1);
+    I.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  const bin = Buffer.concat([Buffer.from(new Float32Array(P).buffer), Buffer.from(new Uint16Array(I).buffer)]);
+  const gltf = (scale, uri) => ({
+    asset: { version: "2.0" }, scenes: [{ nodes: [0] }], nodes: [{ children: [1], translation: [5, 0, 0] }, { mesh: 0, scale, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], materials: [{ name: "Paint", pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1] } }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 24, type: "VEC3" }, { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" }],
+    bufferViews: [{ buffer: 0, byteLength: 288 }, { buffer: 0, byteOffset: 288, byteLength: 72 }], buffers: [{ byteLength: 360, ...(uri ? { uri } : {}) }],
+  });
+  for (const scale of [[1, 2, 3], [-1, 2, 3]]) {
+    const inside = readGltf(Buffer.from(JSON.stringify(gltf(scale, "data:application/octet-stream;base64," + bin.toString("base64")))));
+    const beside = readGltf(Buffer.from(JSON.stringify(gltf(scale, "cube.bin"))), (name) => (name === "cube.bin" ? bin : null));
+    const text = Buffer.from(JSON.stringify(gltf(scale)).padEnd(Math.ceil(JSON.stringify(gltf(scale)).length / 4) * 4));
+    const head = (n, kind) => { const b = Buffer.alloc(8); b.writeUInt32LE(n, 0); b.writeUInt32LE(kind, 4); return b; };
+    const glb = readGltf(Buffer.concat([Buffer.from("glTF\x02\0\0\0\0\0\0\0", "latin1"), head(text.length, 0x4e4f534a), text, head(bin.length, 0x004e4942), bin]));
+    for (const model of [inside, beside, glb]) {
+      assert.equal(model.faces.length, 12);
+      close([Math.min(...model.points.map((p) => p[0])), Math.max(...model.points.map((p) => p[0]))], [2, 8], 1e-6);
+      const cube = back(model, 6);
+      assert.equal(cube.f.length, 6, "its triangles are squares again");
+      close([volumeOf(facesOf([cube]))], [48], 1e-3);
+      assert.deepEqual([...new Set(cube.fc)], ["#ff0000"]);
+    }
+  }
+  assert.throws(() => readGltf(Buffer.from(JSON.stringify({ asset: {}, extensionsRequired: ["KHR_draco_mesh_compression"] }))), /without compression/);
+
+  // MagicaVoxel: an L of four blocks in two colours; its z goes up and its y goes away.
+  const u32 = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32LE(x, i * 4)); return b; };
+  const chunk = (id, body) => Buffer.concat([Buffer.from(id), u32(body.length, 0), body]);
+  const cells = [[0, 0, 0, 1], [1, 0, 0, 1], [2, 0, 0, 1], [0, 1, 3, 6]];
+  const parts = [chunk("SIZE", u32(3, 2, 4)), chunk("XYZI", Buffer.concat([u32(4), Buffer.from(cells.flat())]))];
+  const vox = (...more) => Buffer.concat([Buffer.from("VOX "), u32(150), Buffer.from("MAIN"), u32(0, 0), ...parts, ...more]);
+  const own = back(readVox(vox()));
+  assert.deepEqual([own.f.length, [...new Set(own.fc)].sort()], [12, ["#ffff00", "#ffffff"]], "the program's own colours: 1 is white and 6 yellow");
+  close([volumeOf(facesOf([own]))], [4], 1e-9);
+  const high = facesOf([own]).filter((f) => f.c === "#ffff00").flatMap((f) => f.at);
+  assert.deepEqual([Math.max(...high.map((p) => p[1])), Math.max(...high.map((p) => p[2])), Math.min(...high.map((p) => p[0]))], [2, 1, -1.5]);
+  const palette = Buffer.alloc(1024); palette.set([1, 2, 3, 255], 0);
+  assert.ok(back(readVox(vox(chunk("RGBA", palette)))).fc.includes("#010203"));
+  assert.throws(() => readVox(Buffer.from("not a voxel file")), /not a MagicaVoxel/);
+
+  // Into data.txt: in place of the part it had, and nothing else moves.
+  assert.equal(putPart("[words]\ncat\n[ship]\nold\n[more]\nx\n\n", "ship", "model\nf\n"), "[words]\ncat\n[more]\nx\n[ship]\nmodel\nf\n");
+  assert.equal(putPart("", "ship", "model\n"), "[ship]\nmodel\n");
+});
+
+test("the voxel and model templates make games that pass, with their data and without it", () => {
+  for (const [name, best, data] of [["voxel", 100, ""], ["model", 100, readFileSync(resolve(root, "templates/model/data.txt"), "utf8")]]) {
+    const code = readFileSync(resolve(root, `templates/${name}/game.js`), "utf8");
+    assert.deepEqual(codeProblems(code), []);
+    assert.deepEqual(checks.dataProblems(data), []);
+    for (const d of new Set([data, ""])) {
+      assert.deepEqual(playProblems(code, kitJs, undefined, { data: d }).problems, [], name);
+      const bot = checks.botProblems(code, kitJs, { data: d });
+      assert.deepEqual(bot.problems, [], name);
+      assert.ok(bot.report.score >= best, `${name}: its bot scores ${bot.report.score}`);
+    }
+    assert.deepEqual(svgProblems(readFileSync(resolve(root, `templates/${name}/cover.svg`), "utf8")), []);
+  }
+  // Every gem and the start of the block world stand on a block.
+  const code = readFileSync(resolve(root, "templates/voxel/game.js"), "utf8").replace("return { width: W", "return { WORLD: WORLD, spots: SPOTS.concat(HOME), width: W");
+  const { factory, kit } = checks.loadGame(code, kitJs);
+  const { WORLD, spots } = factory({ mode: "dark", kit });
+  assert.ok(spots.length > 10);
+  for (const s of spots) assert.equal(WORLD.height(s.x, s.z), s.y - 0.5, `the spot at ${s.x}, ${s.z}`);
+});

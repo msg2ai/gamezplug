@@ -513,9 +513,96 @@ if (input.pointer.hit) {
   many of those were culled. What is out of view is dropped and uses none of the budget: a mesh by the ball around it,
   before its points are worked out, then face by face.
 
-Start from a 3D template: `npm run new -- my-game --template 3d` (a lane runner) or `--template walk` (first person: a stick, drag to look and two buttons) or `--template rover` (groups, a follow
+Start from a 3D template: `npm run new -- my-game --template 3d` (a lane runner) or `--template walk` (first person: a stick, drag to look and two buttons) or `--template voxel` (a block world) or `--template model` (models and land from text) or `--template rover` (groups, a follow
 camera, things to tap, a body that hops). [Canyon Glide](../games/canyon-glide/) is a full
 example.
+
+### Worlds and models as text
+
+Three calls turn plain text into 3D. What they return goes into a scene like any mesh or group, and is built once,
+outside `draw`.
+
+**`kit.voxel(layers, colours, options)`** is a world of blocks. A layer is a list of rows, as a map seen from above: the
+first row is the far side. The first layer is the lowest. It can also be one text (a part of `data.txt`), with an empty
+line between two layers.
+
+```js
+var WORLD = kit.voxel([
+  ["ggggg", "gwwgg", "ggggg"],                                  // the lowest layer
+  ["..r..", ".....", "P...*"],                                  // the next one up
+], { g: { up: "#3f9a5a", side: "#7a5638" }, r: "#7a84a0", w: "#3a86d8b0" }, { pass: "w" });
+var HOME = WORLD.find("P")[0];                                  // "P" has no colour, so it is air: a mark in the map
+```
+
+- **Colours** are hex, one for each character, or `{ up, side, down }` for a block that differs. A character without a
+  colour is air. A see-through colour (`#rrggbbaa`) shows the blocks behind it.
+- **Options:** `size` (of a block, 1), `x`, `y`, `z` (the middle of the world's underside), `pass` (characters that stop
+  nobody, such as water), `merge` (the longest side of a face, in blocks, 4), `layer`, `emissive`.
+- **Cost:** faces between two blocks are left out, and neighbours of one colour become one face, so the template's island of
+  12 by 12 by 6 is 250 faces. The world is cut into pieces of 8 blocks, and a piece out of view costs nothing.
+
+| Call | What it does |
+| --- | --- |
+| `world.height(x, z, below)` | The top of the highest block there that is not above `below` (left out, the highest of all), or `null`. The ground for `d3.step`: `function (x, z) { return WORLD.height(x, z, feet + 0.05); }`, with `feet` (`body.y - body.h / 2`) taken before the step |
+| `world.hits(box)` | Whether a box `{ x, y, z, w, h, d }` (a `d3.body` is one) is in a block: for walls |
+| `world.at(x, y, z)` | The character there, or `""` outside |
+| `world.find(ch)` | The middle of every cell with that character: `[{ x, y, z }]`. For spawn points |
+| `world.size` | `[width, height, depth]` |
+
+**`kit.d3.terrain(rows, options)`** is land. Every digit is the height of one corner of its squares, the first row is the
+far side, and any other character is a hole. `land.height(x, z)` is the height of the land there, exactly as it is
+painted, or `null` outside it: `d3.step(body, LAND.height)` walks on it.
+
+```js
+var LAND = kit.d3.terrain(["00122", "01233", "01343", "00121"], { size: 4, high: 1, colours: ["#c8a868", "#3f9a5a", "#3f9a5a", "#7a84a0", "#ffffff"] });
+```
+
+- **Options:** `size` (of a square, 1), `high` (how much one digit is, half a square), `x`, `y`, `z` (its middle, at height
+  0), `colour`, or `colours` by height, `smooth`, `emissive`, `layer`. It is seen from above only. For land that goes on and on, make the
+  first and last rows the same and put it in several groups.
+
+**`kit.d3.model(text, options)`** is a model. Keep it in `data.txt`, one part for each:
+
+```text
+[ship]
+model
+# v x y z: a point
+v 0 0 1
+v -1 0 -1
+v 1 0 -1
+v 0 0.5 -1
+g hull
+c #dfe6f5
+f 1 2 4
+f 1 4 3
+f 2 3 4
+f 1 3 2
+```
+
+```js
+var SHIP = kit.d3.model(kit.part(ctx.data, "ship"), { or: kit.d3.box(0, 0, 0, 1, 1, 2, "#dfe6f5") });
+scene.push(kit.d3.group(SHIP, { x: s.x, y: s.y, z: 0, roll: s.roll }));
+```
+
+| Line | What it is |
+| --- | --- |
+| `model` | Always the first line: it says what the part is |
+| `v x y z` | A point: x to the right, y up, z away |
+| `c #rrggbb` | The colour of the faces after it |
+| `g name` | The group the faces after it belong to |
+| `f 1 2 3 4` | A face, by the numbers of three or more of its points: the first is 1. They go clockwise seen from outside |
+| `# ...` | A note |
+
+- **Options** are those of `mesh` (`x`, `y`, `z`, `yaw`, `scale`, `smooth`...), `paint` (`{ hull: "#ff8a5c" }`: a new colour for a
+  group) and `or`, what to use when there is no such text. A game must start with no data at all, so always give an `or`.
+- **The checker** refuses a model with a face that names a point it does not have, with more than 3,000 faces, or with a line it
+  does not know, and says which part and line. A few hundred faces are plenty for one model.
+- **From a file:** `npm run model -- ship.glb --game my-game --name ship --faces 300 --size 2` puts an OBJ (with its .mtl),
+  glTF or MagicaVoxel model into the game's `data.txt`. It turns the axes round, keeps the materials' colours (each material is a group), and
+  makes a model with too many faces simpler. Without `--game` it prints the text. Pictures wrapped on a model are left
+  out. A model must be your own work or openly licensed: say where it came from in the game's README.
+- For models with their own pictures, round shading or tens of thousands of triangles, see
+  [Models from Blender](#models-from-blender), which is for `kit.three`.
 
 ## 3D by WebGL
 
@@ -695,6 +782,7 @@ if (WORDS.has(guess)) ...                                                  // WO
 | Call | What it does |
 | --- | --- |
 | `part(text, name)` | The lines after `[name]` up to the next `[...]` line, or `""` |
+| `d3.model(text, options)` | A 3D model ([worlds and models as text](#worlds-and-models-as-text)) |
 | `words(text, { min, max })` | A word list: one word to a line or separated by spaces, `#` lines are notes. Kept upper case, without repeats. `has(word)`, `size`, `words` |
 
 A game must still start when `ctx.data` is `""` (a host that has no data for it): the checker plays it that way too.
