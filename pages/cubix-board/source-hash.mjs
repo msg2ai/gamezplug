@@ -9,7 +9,8 @@ export function sourceHash(dir = import.meta.dirname) {
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
   for (const file of [...files, join(dir, "build.mjs"), join(dir, "package.json")]) {
-    hash.update(file.slice(dir.length)).update("\0").update(readFileSync(file)).update("\0");
+    const source = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    hash.update(file.slice(dir.length).replace(/\\/g, "/")).update("\0").update(source).update("\0");
   }
   return hash.digest("hex").slice(0, 16);
 }

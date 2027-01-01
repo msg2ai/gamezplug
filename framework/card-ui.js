@@ -466,11 +466,12 @@
   var chatMode = "";
   var chatSafe = null;
   function canPage(g) {
-    if (!g.page || noPage[g.id]) return false;
+    if (!g.page || noPage[g.id] || typeof DecompressionStream !== "function" || typeof ResizeObserver !== "function") return false;
+    if (g.requiresWebGL2 === false) return true;
     if (pageOk === null) {
       pageOk = false;
       try {
-        var gl = typeof DecompressionStream === "function" && typeof ResizeObserver === "function" && document.createElement("canvas").getContext("webgl2");
+        var gl = document.createElement("canvas").getContext("webgl2");
         pageOk = Boolean(gl);
         var lose = gl && gl.getExtension("WEBGL_lose_context");
         if (lose) lose.loseContext();

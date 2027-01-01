@@ -84,6 +84,7 @@
     },
     "rooms": { "type": "boolean", "description": "True for a page game that races live with page.rooms (framework/README.md, \"Live rooms\")." },
     "challenge": { "type": "boolean", "description": "True for a page game that takes page.challenge, a code one player gives another (framework/README.md, \"Challenges\")." },
+    "requiresWebGL2": { "type": "boolean", "description": "Set false for a page game that does not use WebGL 2; by default the card uses game.js when WebGL 2 is unavailable." },
     "origin": { "type": "string", "maxLength": 200, "description": "Where the game came from, when it was moved here from another project." }
   }
 }

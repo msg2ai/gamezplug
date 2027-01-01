@@ -748,6 +748,8 @@ control. The framework can run such a game as a **page of its own** in the same 
   500 to 720 elsewhere, the whole frame in full screen) and returns `{ destroy(), setFull(on) }`. `page` offers `saved`
   and `save(data)` (plain data; ChatGPT keeps it with the card, so keep it small), `best(score)`, `exit()`, `say(text)`,
   `setFull(on)` and `failed(error)`; `exit`, `say` and `setFull` are null where the host has no use for them.
+- Page games require WebGL 2 by default. Set `"requiresWebGL2": false` in `game.json` when a page does not use it; the
+  card still needs `DecompressionStream` and `ResizeObserver` to load the page.
 - `page.brand` and `page.pictures` say whose game it is: the same object as `ctx.brand` ("Whose game it is"), or null,
   and the host's pictures as data URLs by name. Text and colours in them come from the host: check them and never write
   them as HTML.
@@ -755,8 +757,8 @@ control. The framework can run such a game as a **page of its own** in the same 
 - `page.rooms` is the way to other players, or null ("Live rooms").
 - The card's frame stays as sealed as it is for every game: no network (but for "Live rooms"), no storage, nothing loaded from outside. Fonts
   and pictures must be inside the script.
-- `game.js` is still there and passes every check. It is what plays where the browser has no WebGL 2 or the page stops as
-  it starts, so it should say so and still be a game. It gets `""` as `ctx.data`.
+- `game.js` is still there and passes every check. It is what plays where the browser lacks a requirement declared by the
+  page or the page stops as it starts, so it should say so and still be a game. It gets `""` as `ctx.data`.
 - In full screen the host's own controls lie over the frame: ChatGPT's message box at the bottom, its close button at the
   top right, and tabs under the message box in its Android app. Let the picture fill the frame and keep every button and
   reading inside the space that is left: put `--t`, `--r`, `--b` and `--l` on `:host` as

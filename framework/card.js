@@ -16,7 +16,7 @@ export const PAGE_GAMES = {
   "campus-gp": "46aa97280e9d6dfccebe46d38eaf53c113079b20af4f8f5151753c3c33bfdda7",
   "canyon-glide-2": "800cb608db7b200dfcd5db03b8a38f7d34ff30843155235de1ffd16eb5bbb7ef",
   "coral": "0a2728b48dda186aca98bb6d5468f9d3a065d2a2f2d6f4f8bb6da174e5239adc",
-  "cubix-board": "6b5757c094e662a7280c33144c998ee702bef33ebd4ac20796c5d9245b49b5c0",
+  "cubix-board": "2b3f74e66a46afce443b7f4e622cc00bb3896b8afea1d29c175ee8136a37308c",
   "doha-summit-run": "fcd9b5d80a8615db942ac509ebfcc25f28423007a6e18fd9062bf64136899e59",
   "lanyard-rush-2": "38df8b9dbbd619c5b6fad544b0d6c3a35cf3c568ce6d4ab70ed7e5d72d6e3a32",
   "queen-city-run": "f172164e8457b9d8dae7bb771e35b1573e6fd1b5a6d5f42996e2f2e42770d690",
@@ -332,7 +332,9 @@ export function cardData(bundle, opts = {}) {
     // A game that talks with the assistant: the questions it may ask (game.json chat).
     ...(g.chat ? { chat: { asks: g.chat.asks } } : {}),
     // A page game (PAGE_GAMES): the card runs the page in its data.txt, and game.js only where it cannot.
-    ...(Object.hasOwn(PAGE_GAMES, g.id) && /^gamezplug-page 1 /.test(g.data ?? "") ? { page: true, ...(g.challenge === true ? { challenge: true } : {}), ...(rooms && takesRooms(g) ? { rooms: true } : {}) } : {}),
+    ...(Object.hasOwn(PAGE_GAMES, g.id) && /^gamezplug-page 1 /.test(g.data ?? "")
+      ? { page: true, requiresWebGL2: g.requiresWebGL2 !== false, ...(g.challenge === true ? { challenge: true } : {}), ...(rooms && takesRooms(g) ? { rooms: true } : {}) }
+      : {}),
   }));
   const ids = new Set(games.map((g) => g.id));
   return {

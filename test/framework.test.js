@@ -75,6 +75,8 @@ test("metadata must be complete and plain", () => {
   const g = bundle(root).games[0];
   const meta = { id: g.id, name: g.name, summary: g.summary, description: g.description, category: g.category, tags: g.tags, author: g.author, version: g.version, license: g.license, instructions: g.instructions };
   assert.deepEqual(metaProblems(meta, g.id, ["nightfall"]), []);
+  assert.deepEqual(metaProblems({ ...meta, requiresWebGL2: false }, g.id, ["nightfall"]), []);
+  assert.ok(metaProblems({ ...meta, requiresWebGL2: "false" }, g.id).some((p) => /requiresWebGL2/.test(p)));
   assert.ok(metaProblems({ ...meta, name: "<b>x</b>" }, g.id).some((p) => /plain/.test(p)));
   assert.ok(metaProblems({ ...meta, license: "Proprietary" }, g.id).length);
   assert.ok(metaProblems(meta, "other-folder").some((p) => /folder/.test(p)));
@@ -2307,6 +2309,27 @@ test("page games: only a game the framework names may hold a page, and only the 
   assert.match(dataProblems("gamezplug-page 1 0123456789abcdef\nalert(1)")[0], /packed page/);
   assert.match(dataProblems("gamezplug-page 1 0123456789abcdef\nH4sI" + "A".repeat(LIMITS.page))[0], /at most 1000000/);
   assert.match(dataProblems("a".repeat(LIMITS.data + 1))[0], /at most 256000/);
+});
+
+test("page games that do not need WebGL 2 load their full page without it", () => {
+  const ui = readFileSync(resolve(root, "framework/card-ui.js"), "utf8");
+  const canPage = ui.match(/function canPage\(g\) \{[\s\S]*?\n  \}/)?.[0];
+  assert.ok(canPage, "the card checks page-game requirements");
+  const canRun = (requiresWebGL2) => vm.runInNewContext(
+    `var pageOk = null; var noPage = {}; ${canPage}; canPage({ page: true, id: "cubix-board", requiresWebGL2: ${requiresWebGL2} });`,
+    {
+      DecompressionStream: function () {},
+      ResizeObserver: function () {},
+      document: { createElement: () => ({ getContext: () => null }) },
+    },
+  );
+  const card = cardData(bundle(root), {});
+  const cubix = card.games.find((game) => game.id === "cubix-board");
+  const threeD = card.games.find((game) => game.id === "canyon-glide-2");
+  assert.equal(cubix.requiresWebGL2, false);
+  assert.equal(threeD.requiresWebGL2, true);
+  assert.equal(canRun(cubix.requiresWebGL2), true);
+  assert.equal(canRun(threeD.requiresWebGL2), false);
 });
 
 test("sharing a score is offered only where there is a chat to write in", () => {

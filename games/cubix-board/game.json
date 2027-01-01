@@ -16,7 +16,7 @@
   "author": {
     "name": "Anush and Aishwarya Chethana"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "instructions": {
     "goal": "Make every row or every column one color on a chosen board size from 2×2 through 6×6.",
@@ -47,6 +47,7 @@
   },
   "theme": "grove",
   "layout": "stacked",
+  "requiresWebGL2": false,
   "minutes": 5,
   "art": {
     "cover": "cover.svg",
