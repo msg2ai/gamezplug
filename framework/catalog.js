@@ -195,9 +195,9 @@ export function pluginProblems(p, file) {
   if (!ID.test(p.id ?? "") || (file && `${p.id}.json` !== file)) out.push("id must be the file's name: lowercase letters, digits and hyphens.");
   if (typeof p.name !== "string" || p.name.length < 2 || p.name.length > 40) out.push("name: 2 to 40 characters.");
   if (typeof p.summary !== "string" || p.summary.length < 10 || p.summary.length > 160) out.push("summary: 10 to 160 characters.");
-  if (typeof p.url !== "string" || !/^https:\/\/[a-z0-9.-]+(:\d+)?\/\S*$/i.test(p.url) || /[?#]/.test(p.url)) out.push("url: the plug-in's MCP address, https, with no query.");
+  if (typeof p.url !== "string" || !/^https:\/\/[a-z0-9.-]+(:\d+)?\/\S*$/i.test(p.url) || /[?#]/.test(p.url)) out.push("url: the plugin's MCP address, https, with no query.");
   if (!p.author || typeof p.author.name !== "string") out.push("author.name is required.");
-  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(p.repository ?? "")) out.push("repository: a https://github.com/<owner>/<repo> address (listed plug-ins are open source).");
+  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(p.repository ?? "")) out.push("repository: a https://github.com/<owner>/<repo> address (listed plugins are open source).");
   if (p.page !== undefined && !/^https:\/\/\S+$/.test(p.page)) out.push("page: an https address.");
   if (SECRET.test(JSON.stringify(p))) out.push("looks like it holds a secret.");
   return out;

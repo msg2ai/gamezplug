@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Standalone gaming plug-in listing",
-  "description": "plugins/<id>.json: a gaming MCP plug-in a developer hosts. See docs/standalone-plugins.md.",
+  "title": "Standalone gaming plugin listing",
+  "description": "plugins/<id>.json: a gaming MCP plugin a developer hosts. See docs/standalone-plugins.md.",
   "type": "object",
   "required": ["id", "name", "summary", "url", "author", "repository"],
   "additionalProperties": false,
