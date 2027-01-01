@@ -294,7 +294,7 @@
       '<header class="top"><span class="mark" aria-hidden="true"></span><b>' + esc(D.site.name) + "</b>" +
       '<nav class="tabs" role="tablist">' +
       '<button role="tab" aria-selected="' + (state.tab === "games") + '" data-tab="games">Games</button>' +
-      '<button role="tab" aria-selected="' + (state.tab === "plugins") + '" data-tab="plugins">Plug-ins</button>' +
+      '<button role="tab" aria-selected="' + (state.tab === "plugins") + '" data-tab="plugins">Plugins</button>' +
       "</nav></header>";
     if (state.tab === "plugins") return head + plugins();
     var list = D.games.filter(matches);
@@ -332,9 +332,9 @@
       );
     });
     return (
-      '<p class="intro">Every game here is also a plug-in of its own. Add its address in ChatGPT (Settings, Apps, Create) or in Claude (a custom connector) to play it directly.</p>' +
+      '<p class="intro">Every game here is also a plugin of its own. Add its address in ChatGPT (Settings, Apps, Create) or in Claude (a custom connector) to play it directly.</p>' +
       '<ul class="plugs">' + rows.join("") + "</ul>" +
-      (D.site.url ? '<p class="foot"><button class="link" data-href="' + esc(D.site.url + "/create") + '">Make your own gaming plug-in</button></p>' : "")
+      (D.site.url ? '<p class="foot"><button class="link" data-href="' + esc(D.site.url + "/create") + '">Make your own gaming plugin</button></p>' : "")
     );
   }
   /** "Watch a demo" for a game that has a bot: it opens the game with its own player at the controls. */
