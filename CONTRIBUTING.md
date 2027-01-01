@@ -32,6 +32,21 @@ The path from an idea to a game in the directory:
 7. **Merge is the release.** The website reads `main`: within about fifteen minutes the game is on the website, in
    the directory plug-in and a plug-in of its own. A comment on the pull request says where once it is live.
 
+## Your name and your link
+
+Your game's page credits you by name, from `author` in `game.json`:
+
+```json
+"author": { "name": "Your Name", "github": "you", "url": "https://your-site.example" }
+```
+
+- `github` is optional. Your name links to your GitHub profile.
+- `url` is optional, and must start with `https://`. Your name then links to your own site, such as your portfolio or your
+  itch.io page, and GitHub is linked beside it.
+
+If you want to link back, there is [a badge](https://gamezplug.ai/badge) for your site or README. It is optional, and has
+no effect on the review.
+
 ## What the checks look at
 
 | Check | What it means |
